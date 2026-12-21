@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "strict": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "apps/observer/**/*.ts",
+    "packages/transport/**/*.ts",
+    "packages/acp-client/**/*.ts",
+    "packages/session-state/**/*.ts",
+    "packages/gorynych/**/*.ts"
+  ]
+}
