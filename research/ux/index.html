@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sessions · Gorynych UI research</title><style>
+  :root {
+    color-scheme: dark;
+    font: 13px system-ui;
+    background: #1f1f1f;
+    color: #ccc
+  }
+  * {
+    box-sizing: border-box
+  }
+  body {
+    margin: 0
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer
+  }
+  button: focus-visible,[role=treeitem]:focus-visible {
+    outline: 2px solid #75beff;
+    outline-offset: -2px
+  }
+  .title {
+    height: 36px;
+    background: #181818;
+    border-bottom: 1px solid #303030;
+    display: flex;
+    align-items: center;
+    padding: 0 16px;
+    gap: 16px
+  }
+  .title strong {
+    color: #eee
+  }
+  .title span {
+    color: #888
+  }
+  .layout {
+    display: grid;
+    grid-template-columns: 270px minmax(0,1fr);
+    height: calc(100vh - 60px)
+  }
+  aside {
+    background: #181818;
+    border-right: 1px solid #303030;
+    overflow: auto
+  }
+  .heading {
+    padding: 18px 16px 10px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    letter-spacing: .08em;
+    font-weight: 600
+  }
+  .connection {
+    margin: 8px 12px 12px;
+    padding: 10px;
+    background: #252526;
+    border: 1px solid #363636;
+    border-radius: 5px
+  }
+  .connection strong {
+    color: #e2e2e2
+  }
+  .status {
+    color: #89d185
+  }
+  .status.off {
+    color: #e2b46d
+  }
+  .connection button {
+    float: right;
+    color: #9cdcfe
+  }
+  .section {
+    font-size: 11px;
+    color: #999;
+    padding: 12px 14px 5px;
+    text-transform: uppercase;
+    letter-spacing: .07em
+  }
+  .treeitem {
+    height: 34px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+    cursor: pointer;
+    padding-right: 8px
+  }
+  .treeitem:hover {
+    background: #2a2d2e
+  }
+  .treeitem.selected {
+    background: #37373d;
+    color: white
+  }
+  .treeitem .label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex: 1
+  }
+  .treeitem .agent {
+    color: #8f9ba5;
+    font-size: 11px
+  }
+  .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #75beff;
+    flex: none
+  }
+  .caret {
+    width: 16px;
+    text-align: center;
+    color: #aaa
+  }
+  .missing {
+    padding: 5px 14px;
+    color: #a6a6a6;
+    font-size: 11px
+  }
+  .main {
+    display: flex;
+    min-width: 0;
+    overflow: auto
+  }
+  .group {
+    flex: 1;
+    min-width: 280px;
+    border-right: 1px solid #383838;
+    display: flex;
+    flex-direction: column
+  }
+  .tabs {
+    display: flex;
+    background: #181818;
+    min-height: 38px;
+    overflow: auto
+  }
+  .tab {
+    display: flex;
+    align-items: center;
+    white-space: nowrap;
+    border-right: 1px solid #303030;
+    padding: 0 10px;
+    color: #999
+  }
+  .tab.active {
+    background: #1f1f1f;
+    color: #eee;
+    border-top: 1px solid #75beff
+  }
+  .tab button {
+    padding: 4px
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 20px;
+    border-bottom: 1px solid #303030;
+    color: #999
+  }
+  .toolbar strong {
+    color: #ddd;
+    flex: 1
+  }
+  .action {
+    border: 1px solid #555;
+    border-radius: 4px;
+    padding: 5px 9px
+  }
+  .action:hover {
+    background: #37373d
+  }
+  .content {
+    overflow: auto;
+    padding: 28px max(24px,calc((100% - 720px)/2));
+    line-height: 1.55
+  }
+  .eyebrow {
+    font-size: 11px;
+    color: #8f9ba5;
+    text-transform: uppercase;
+    letter-spacing: .08em
+  }
+  .content h1 {
+    font-size: 21px;
+    color: #eee;
+    margin: 5px 0
+  }
+  .meta {
+    color: #8f9ba5;
+    font-size: 12px
+  }
+  .message {
+    margin: 26px 0
+  }
+  .message b {
+    color: #e2e2e2
+  }
+  .bubble {
+    background: #292929;
+    border: 1px solid #373737;
+    padding: 12px 14px;
+    border-radius: 8px;
+    margin-top: 8px
+  }
+  .tool {
+    border: 1px solid #3c3c3c;
+    background: #252526;
+    border-radius: 6px;
+    padding: 10px;
+    margin: 12px 0;
+    color: #b8c5ce
+  }
+  .tool summary {
+    cursor: pointer
+  }
+  .notice {
+    background: #393225;
+    border: 1px solid #725c32;
+    color: #ead5a9;
+    padding: 10px 12px;
+    border-radius: 5px;
+    margin-bottom: 20px
+  }
+  .empty {
+    padding: 40px;
+    color: #999
+  }
+  .footer {
+    height: 24px;
+    background: #007acc;
+    color: white;
+    padding: 3px 12px;
+    font-size: 11px
+  }
+  .hint {
+    margin: 16px 14px;
+    color: #888;
+    font-size: 11px;
+    line-height: 1.5
+  }
+  @media(max-width:700px) {
+    .layout {
+      grid-template-columns: 190px minmax(0,1fr)
+    }
+    .main {
+      flex-direction: column
+    }
+    .group {
+      min-width: 0;
+      min-height: 340px
+    }
+    .content {
+      padding: 20px
+    }
+    .agent {
+      display: none
+    }
+    .title span {
+      display: none
+    }
+  }
+  @media(max-width:440px) {
+    .layout {
+      grid-template-columns: 135px minmax(0,1fr)
+    }
+    .treeitem {
+      font-size: 11px
+    }
+    .connection {
+      margin: 6px;
+      padding: 7px
+    }
+    .heading {
+      padding: 12px 8px
+    }
+    .content {
+      padding: 14px
+    }
+    .toolbar {
+      padding: 8px
+    }
+    .section,.missing {
+      padding-left: 8px
+    }
+  }
+
+  /* A distinct group outline identifies the reveal target. */
+  .group.focused {
+    box-shadow: inset 0 2px #75beff;
+
+  }
+  .group:not(.focused) .tab.active {
+    border-top-color: #666;
+
+  }
+  .tabs {
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex-shrink: 0;
+    min-width: 0;
+    width: 100%;
+
+  }
+  .tab {
+    flex-shrink: 0;
+
+  }
+  .content {
+    min-height: 0;
+
+  }
+  .toolbar strong {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+  }
+  .connection button {
+    float: none;
+    display: block;
+    padding: 5px 0 0;
+
+  }
+  @media (max-width: 700px) {
+    .group {
+      flex: 0 0 auto;
+      width: 100%;
+      height: 50%;
+      min-height: 340px;
+
+    }
+    .main {
+      overflow-x: hidden;
+
+    }
+  }
+</style>  </head>
+  <body>
+    <header class="title">
+      <strong>◈ Gorynych</strong>
+      <span>Explorer / Sessions</span>
+      <span style="margin-left:auto">Research prototype · synthetic data</span>
+    </header>
+    <div class="layout">
+      <aside>
+        <div class="heading">SESSIONS <span>⋯</span>
+        </div>
+        <div class="connection">
+          <strong>● Local workspace</strong>
+          <br>
+          <span id="status" class="status">Connected</span>
+          <button id="connection">Disconnect</button>
+        </div>
+        <div class="section">Session tree</div>
+        <div id="tree" role="tree" aria-label="Sessions">
+        </div>
+        <div class="section">Unresolved parent</div>
+        <div class="missing">Parent not available in this connection</div>
+        <div id="orphans" role="tree" aria-label="Sessions with unresolved parents">
+        </div>
+        <p class="hint">↑ ↓ navigate · ← → collapse / expand · Enter reveal · Split opens a second editor group.</p>
+      </aside>
+      <main id="groups" class="main" aria-label="Editor groups">
+      </main>
+    </div>
+    <footer class="footer" id="footer">◉ Connected · Observer mode · Synthetic workspace</footer><script>
+const sessions = [
+  { id: 'root', name: 'Release readiness', agent: 'Codex', parent: null, depth: 0, unread: false,
+    description: 'Coordinate a release checklist and follow the investigation across agents.',
+    messages: [['You', 'Review the release checklist and delegate the build investigation.'], ['Codex', 'I will coordinate the checks and keep the findings in the child sessions.']] },
+  { id: 'child', name: 'Investigate build', agent: 'Claude', parent: 'root', depth: 1, unread: true,
+    description: 'Check the build output and summarize the failing step.',
+    messages: [['Codex', 'Please inspect the build failure and report the likely cause.'], ['Claude', 'The synthetic build log points to a missing generated asset. I asked a second agent to inspect the generator.']] },
+  { id: 'grand', name: 'Inspect generator', agent: 'Kimi', parent: 'child', depth: 2, unread: true,
+    description: 'Trace the asset generator and propose a focused fix.',
+    messages: [['Claude', 'Trace the generator inputs and identify the missing dependency.'], ['Kimi', 'The generator runs before the assets task in this example. The dependency should be explicit.']] },
+  { id: 'orphan', name: 'Review documentation', agent: 'DeepSeek', parent: 'unavailable', depth: 0, unread: true,
+    description: 'A session whose parent is unavailable in this connection.',
+    messages: [['DeepSeek', 'The documentation review is ready. The parent session is not available in this connection.']] }
+];
+
+let expanded = new Set(['root', 'child']);
+let selected = 'root';
+let connected = true;
+let continuity = true;
+let focusedGroup = 0;
+let groups = [{ tabs: ['root'], active: 'root' }];
+// View state is local to each session, independent of session history and editor groups.
+const viewState = new Map();
+const tree = document.querySelector('#tree');
+const orphans = document.querySelector('#orphans');
+const editors = document.querySelector('#groups');
+const get = id => sessions.find(s => s.id === id);
+const children = id => sessions.filter(s => s.parent === id);
+
+function visible(session) {
+  let parent = session.parent;
+  while (parent && parent !== 'unavailable') {
+    if (!expanded.has(parent)) return false;
+    parent = get(parent)?.parent;
+  }
+  return true;
+}
+
+function revealTreePath(id) {
+  let parent = get(id)?.parent;
+  while (parent && parent !== 'unavailable') {
+    expanded.add(parent);
+    parent = get(parent)?.parent;
+  }
+}
+
+function focusTree(id) {
+  document.querySelector(`[data-id="${id}"]`)?.focus();
+}
+
+function renderTree() {
+  for (const [container, items] of [
+    [tree, sessions.filter(s => s.parent !== 'unavailable')],
+    [orphans, sessions.filter(s => s.parent === 'unavailable')]
+  ]) {
+    container.innerHTML = '';
+    for (const session of items.filter(visible)) {
+      const row = document.createElement('div');
+      row.className = 'treeitem' + (selected === session.id ? ' selected' : '');
+      row.setAttribute('role', 'treeitem');
+      row.setAttribute('aria-level', session.depth + 1);
+      row.setAttribute('aria-selected', selected === session.id);
+      if (children(session.id).length) row.setAttribute('aria-expanded', expanded.has(session.id));
+      row.tabIndex = selected === session.id ? 0 : -1;
+      row.dataset.id = session.id;
+      row.style.paddingLeft = (8 + session.depth * 16) + 'px';
+      const caret = children(session.id).length ? (expanded.has(session.id) ? '▾' : '▸') : '·';
+      row.innerHTML = `<span class="caret">${caret}</span><span class="label"></span><span class="agent"></span>${session.unread ? '<span class="dot" title="Unread activity" aria-label="Unread activity"></span>' : ''}`;
+      row.querySelector('.label').textContent = session.name;
+      row.querySelector('.agent').textContent = session.agent;
+      row.onclick = event => {
+        if (event.target.classList.contains('caret') && children(session.id).length) {
+          toggle(session.id);
+        } else {
+          open(session.id);
+          focusTree(session.id);
+        }
+      };
+      row.onkeydown = event => key(event, session);
+      container.append(row);
+    }
+  }
+}
+
+function toggle(id) {
+  expanded.has(id) ? expanded.delete(id) : expanded.add(id);
+  selected = id;
+  renderTree();
+  focusTree(id);
+}
+
+function key(event, session) {
+  const rows = [...document.querySelectorAll('[role=treeitem]')];
+  const index = rows.findIndex(row => row.dataset.id === session.id);
+  let target;
+  if (event.key === 'ArrowDown') target = rows[Math.min(index + 1, rows.length - 1)];
+  else if (event.key === 'ArrowUp') target = rows[Math.max(index - 1, 0)];
+  else if (event.key === 'ArrowRight') {
+    if (children(session.id).length && !expanded.has(session.id)) {
+      toggle(session.id);
+      event.preventDefault();
+      return;
+    }
+    target = rows[index + 1]?.getAttribute('aria-level') > session.depth + 1 ? rows[index + 1] : null;
+  } else if (event.key === 'ArrowLeft') {
+    if (expanded.has(session.id) && children(session.id).length) {
+      toggle(session.id);
+      event.preventDefault();
+      return;
+    }
+    target = rows.find(row => row.dataset.id === session.parent);
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    open(session.id);
+    focusTree(session.id);
+    return;
+  } else return;
+  event.preventDefault();
+  if (target) {
+    selected = target.dataset.id;
+    renderTree();
+    focusTree(selected);
+  }
+}
+
+function saveViewState() {
+  for (const body of editors.querySelectorAll('.content[data-session]')) {
+    const details = body.querySelector('details');
+    viewState.set(body.dataset.session, { scrollTop: body.scrollTop, detailsOpen: !!details?.open });
+  }
+}
+
+function open(id, split = false) {
+  selected = id;
+  revealTreePath(id);
+  get(id).unread = false;
+  let index = groups.findIndex(group => group.tabs.includes(id));
+  if (split) {
+    if (groups.length === 1) groups.push({ tabs: [], active: null });
+    index = 1;
+    for (const group of groups) {
+      group.tabs = group.tabs.filter(tab => tab !== id);
+      if (group.active === id) group.active = group.tabs[0] || null;
+    }
+  } else if (index < 0) index = focusedGroup;
+  const group = groups[index];
+  if (!group.tabs.includes(id)) group.tabs.push(id);
+  group.active = id;
+  focusedGroup = index;
+  render();
+}
+
+function close(index, id) {
+  const group = groups[index];
+  group.tabs = group.tabs.filter(tab => tab !== id);
+  if (group.active === id) group.active = group.tabs[0] || null;
+  if (groups.length > 1 && !group.tabs.length) {
+    groups.splice(index, 1);
+    focusedGroup = Math.min(focusedGroup, groups.length - 1);
+  } else {
+    focusedGroup = index;
+  }
+  selected = groups[focusedGroup].active || 'root';
+  revealTreePath(selected);
+  render();
+  focusTree(selected);
+}
+
+function renderEditors() {
+  saveViewState();
+  editors.innerHTML = '';
+  groups.forEach((groupState, index) => {
+    const group = document.createElement('section');
+    group.className = 'group' + (index === focusedGroup ? ' focused' : '');
+    group.setAttribute('aria-label', `Editor group ${index + 1}${index === focusedGroup ? ', focused' : ''}`);
+    group.onfocusin = () => {
+      if (focusedGroup !== index) {
+        focusedGroup = index;
+        selected = groupState.active || selected;
+        revealTreePath(selected);
+        renderTree();
+        for (const [i, node] of [...editors.children].entries()) {
+          node.classList.toggle('focused', i === index);
+          node.setAttribute('aria-label', `Editor group ${i + 1}${i === index ? ', focused' : ''}`);
+        }
+      }
+    };
+    const tabs = document.createElement('div');
+    tabs.className = 'tabs';
+    for (const id of groupState.tabs) {
+      const tab = document.createElement('div');
+      tab.className = 'tab' + (id === groupState.active ? ' active' : '');
+      const button = document.createElement('button');
+      button.textContent = '◈ ' + get(id).name;
+      button.onclick = () => {
+        open(id);
+        document.querySelector(`[data-tab="${id}"]`)?.focus();
+      };
+      button.dataset.tab = id;
+      const closeButton = document.createElement('button');
+      closeButton.textContent = '×';
+      closeButton.setAttribute('aria-label', 'Close ' + get(id).name);
+      closeButton.onclick = () => close(index, id);
+      tab.append(button, closeButton);
+      tabs.append(tab);
+    }
+    group.append(tabs);
+    if (!groupState.active) {
+      group.insertAdjacentHTML('beforeend', '<div class="empty">Select a session to open it here.</div>');
+      editors.append(group);
+      return;
+    }
+    const session = get(groupState.active);
+    const bar = document.createElement('div');
+    bar.className = 'toolbar';
+    bar.innerHTML = '<strong></strong><button class="action">Split editor →</button>';
+    bar.querySelector('strong').textContent = `${session.agent} · ${session.name}`;
+    bar.querySelector('button').onclick = () => {
+      open(session.id, true);
+      document.querySelector(`[data-tab="${session.id}"]`)?.focus();
+    };
+    group.append(bar);
+    const body = document.createElement('div');
+    body.className = 'content';
+    body.dataset.session = session.id;
+    if (!connected || !continuity) {
+      body.insertAdjacentHTML('beforeend', `<div class="notice">${connected ? 'Reconnected' : 'Disconnected'} · Showing last known activity. Continuity is unverified. ${connected ? '<button class="reconcile action">Simulate reconciliation</button>' : ''}</div>`);
+      const reconcile = body.querySelector('.reconcile');
+      if (reconcile) reconcile.onclick = () => {
+        continuity = true;
+        render();
+        document.querySelector('#connection').focus();
+      };
+    }
+    const head = document.createElement('div');
+    head.innerHTML = '<div class="eyebrow">Session / Observer</div><h1></h1><div class="meta"></div><p></p>';
+    head.querySelector('h1').textContent = session.name;
+    head.querySelector('.meta').textContent = `${session.agent} · Local workspace · ${session.parent === 'unavailable' ? 'Parent unavailable' : session.parent ? 'Child of ' + get(session.parent).name : 'Root session'}`;
+    head.querySelector('p').textContent = session.description;
+    body.append(head);
+    for (const [author, message] of session.messages) {
+      const item = document.createElement('div');
+      item.className = 'message';
+      const byline = document.createElement('b');
+      byline.textContent = author;
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      bubble.textContent = message;
+      item.append(byline, bubble);
+      body.append(item);
+    }
+    if (session.id === 'child') {
+      body.insertAdjacentHTML('beforeend', '<details class="tool"><summary>⌘ Native ACP subagent preview · embedded</summary><p>Read-only preview within this transcript. This is not a separate openable Gorynych session.</p></details>');
+    }
+    body.insertAdjacentHTML('beforeend', '<div class="meta">Observer mode · Actions and approvals remain with the originating client</div>');
+    group.append(body);
+    editors.append(group);
+    const saved = viewState.get(session.id);
+    if (saved) {
+      body.scrollTop = saved.scrollTop;
+      const details = body.querySelector('details');
+      if (details) details.open = saved.detailsOpen;
+    }
+  });
+}
+
+function render() {
+  renderTree();
+  renderEditors();
+  document.querySelector('#status').textContent = connected ? 'Connected' : 'Disconnected';
+  document.querySelector('#status').className = 'status' + (connected ? '' : ' off');
+  document.querySelector('#connection').textContent = connected ? 'Disconnect' : 'Reconnect';
+  document.querySelector('#footer').textContent = !connected ? '○ Disconnected · Last known state · Continuity unverified' : continuity ? '◉ Connected · Observer mode · Synthetic workspace' : '◉ Connected · Continuity unverified';
+}
+
+document.querySelector('#connection').onclick = () => {
+  connected = !connected;
+  if (!connected) continuity = false;
+  render();
+};
+render();
+</script>  </body>
+</html>
