@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "Bundler", "strict": true,
+    "skipLibCheck": true, "noEmit": true, "jsx": "react-jsx", "allowJs": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"], "typeRoots": ["./../../../acpira/node_modules/@types"],
+    "paths": {
+      "@acpira-root/*": ["./../../../acpira/*"],
+      "react": ["./../../../acpira/node_modules/@types/react"],
+      "react/*": ["./../../../acpira/node_modules/@types/react/*"],
+      "react-dom/*": ["./../../../acpira/node_modules/@types/react-dom/*"]
+    }
+  },
+  "include": ["main.tsx", "../../../acpira/packages/ui/App.tsx", "../../../acpira/node_modules/vite/client.d.ts"]
+}

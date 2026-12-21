@@ -1,0 +1,1 @@
+﻿{"name":"gorynych-ui-acp-sdk-research","private":true,"type":"module","scripts":{"test":"node --test fixture.test.mjs"},"dependencies":{"@agentclientprotocol/sdk":"2.15.0","zod":"4.3.6"}}

@@ -1,0 +1,10 @@
+import { createRoot } from 'react-dom/client';
+import { Thread } from '../packages/ui/shell/Thread';
+import { BASE_APPEARANCE, appearanceDataAttrs } from '../packages/ui/appearance';
+import { registerCssProperties } from '../packages/ui/registerProperties';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/geist';
+import 'katex/dist/katex.min.css';
+import './preview.css';
+registerCssProperties();
+createRoot(document.getElementById('root')!).render(<div className="acp-shell preview" data-theme="dark" {...appearanceDataAttrs(BASE_APPEARANCE)}><Thread turns={[{role:'user',text:'Hello'},{role:'agent',stop:'end_turn',blocks:[{type:'text',markdown:'Synthetic **fixture**.'}]}]} running={false} wide={false} agents={[]} agentId="preview" onPermission={() => {}} /></div>);

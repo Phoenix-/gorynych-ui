@@ -1,21 +1,34 @@
 # Gorynych UI
 
 A VS Code client for the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP).
-Browse [Gorynych](https://github.com/Phoenix-/gorynych) sessions in a sidebar and open
-each conversation in its own editor tab.
+The goal is to browse [Gorynych](https://github.com/Phoenix-/gorynych) sessions in a sidebar
+and follow conversations in independent editor tabs.
 
-## Status
+## Try the development preview
 
-This repository is in the design phase. There is no installable extension yet.
-A separate proof of concept rendered recorded Gorynych conversations in two
-independent VS Code editor groups using [Acpira](https://github.com/hotic/acpira)'s
-React transcript component without its Rust engine.
+The browser playground and VS Code extension display a synthetic transcript using
+[Acpira](https://github.com/hotic/acpira)'s React component. No Rust engine, agent
+credentials or running Gorynych service are needed. Live sessions and sending prompts
+are future milestones.
 
-The first usable release will let people follow live sessions while continuing to
-work in another client. Sending prompts and answering requests come later.
+Use Git, Node.js 26 with npm and a Windows shell. From the repository root run
+
+```powershell
+npm run bootstrap
+npm run verify
+```
+
+Bootstrap needs network access to GitHub and the npm registry on first use. It
+prepares a pinned Acpira workspace under `vendor/acpira` and installs the SDK
+fixture dependencies separately. The root package only provides scripts.
+
+- Run `npm run playground` and open the local address it prints.
+- Follow the [VS Code development instructions](apps/vscode/README.md) to open the
+  same build in editor tabs. There is no published VSIX yet.
 
 ## Follow development
 
-- [Architecture and open decisions](docs/architecture.md)
-- [Milestones](https://github.com/Phoenix-/gorynych-ui/milestones)
-- [Foundation issues](https://github.com/Phoenix-/gorynych-ui/milestone/1)
+- [Architecture and decisions](docs/architecture.md)
+- [Observer verification scenarios](docs/observer-verification.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
+- [Milestones](https://github.com/Phoenix-/gorynych-ui/milestones) and [Foundation issues](https://github.com/Phoenix-/gorynych-ui/milestone/1)

@@ -36,14 +36,38 @@ to the correct session even when requests overlap. Scope identities by endpoint
 and agent where required. Preserve scroll position while reading earlier messages.
 On reconnect, verify continuity and show uncertainty if the client cannot establish it.
 
-## Evidence and open decisions
+## Foundation decisions
 
-The prototype used Acpira revision `18c7e6628cf3dc4d3457dc1ca14fa76fc9f44651`.
-Its offline converter handled a subset of recorded updates. That experiment did
-not test live reconnect, permission routing or composer integration.
+The [import rehearsal](../research/import/README.md) established a working source
+boundary at Acpira revision `18c7e6628cf3dc4d3457dc1ca14fa76fc9f44651`.
+Materialize the pinned UI, shared and plugin UI packages under `vendor/acpira`
+at bootstrap. Keep the upstream workspace layout and frozen dependency graph.
+Keep application changes in this repository outside that generated directory.
+Review source and notice changes before advancing the pin.
 
-Decide [how to import Acpira](https://github.com/Phoenix-/gorynych-ui/issues/1),
-[which SDK capabilities to use](https://github.com/Phoenix-/gorynych-ui/issues/2),
-[how to reuse the composer](https://github.com/Phoenix-/gorynych-ui/issues/3)
-and [how to navigate sessions](https://github.com/Phoenix-/gorynych-ui/issues/4)
-before fixing the workspace layout.
+The [SDK investigation](../research/sdk/README.md) supports starting with the
+official TypeScript SDK and ACP v1. Keep the experimental v2 entrypoint out of
+the observer path. A future negotiation layer must distinguish successful v1
+selection from malformed v2 data before choosing a response validator.
+
+The [composer experiment](../research/composer/README.md) showed that a shell
+layer is required for completion popovers. Treat the upstream draft cache as
+temporary. Preserve drafts independently of panel lifetimes before enabling
+interactive work.
+
+Use the [navigation study](../research/ux/README.md) for session identity and
+focus behavior. Opening an already visible session reveals its existing group.
+Only Gorynych child sessions get independent editors. Native subagent previews
+stay within the owning session. Preserve the reader's position across changes
+in other groups and show uncertainty until a reconnect has been reconciled.
+
+## Implementation status
+
+The first workspace shares the presentation component in `packages/ui` between
+`apps/playground` and `apps/vscode`. Both display the same synthetic transcript.
+The development extension loads `dist/webview` from the repository root.
+A packaged extension will need its own copy of those assets and their notices.
+
+The ACP client, session state and Gorynych integration are planned boundaries.
+The [observer verification plan](observer-verification.md) defines acceptance
+cases for live integration. The fixture preview does not exercise them.

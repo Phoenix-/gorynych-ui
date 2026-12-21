@@ -1,0 +1,15 @@
+{
+  "name": "gorynych-ui-development",
+  "displayName": "Gorynych UI (Development)",
+  "version": "0.0.1",
+  "publisher": "gorynych-ui-local",
+  "private": true,
+  "engines": { "vscode": "^1.85.0" },
+  "main": "./extension.cjs",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "gorynychUi.openFixture", "title": "Gorynych: Open Fixture Transcript" }
+    ]
+  }
+}
