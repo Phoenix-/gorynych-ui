@@ -5,11 +5,23 @@
     "node": ">=26"
   },
   "scripts": {
-    "bootstrap": "node scripts/prepare-acpira.mjs && npm --prefix research/sdk ci --ignore-scripts --no-audit --no-fund",
+    "bootstrap": "npm ci --ignore-scripts --no-audit --no-fund && node scripts/prepare-acpira.mjs && npm --prefix research/sdk ci --ignore-scripts --no-audit --no-fund",
     "build": "node scripts/build-ui.mjs",
     "playground": "node scripts/build-ui.mjs --serve",
     "check:attribution": "node scripts/check-attribution.mjs",
-    "test": "node --test \"apps/vscode/*.test.cjs\" research/composer/transport.test.mjs research/sdk/fixture.test.mjs && node research/ux/test.cjs",
-    "verify": "npm run build && node scripts/check-attribution.mjs --check-output && npm test"
+    "test": "npm run typecheck && npm run test:observer && node --test \"apps/vscode/*.test.cjs\" research/composer/transport.test.mjs research/sdk/fixture.test.mjs && node research/ux/test.cjs",
+    "verify": "npm run build && node scripts/check-attribution.mjs --check-output && npm test",
+    "observer": "node apps/observer/main.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:observer": "node --test \"packages/*/*.test.ts\" \"apps/observer/*.test.ts\""
+  },
+  "type": "module",
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/node": "26",
+    "typescript": "5.9.3"
   }
 }
