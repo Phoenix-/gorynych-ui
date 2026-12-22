@@ -108,6 +108,13 @@ attaches its children across adapters. Missing, ambiguous and cyclic parents
 leave reachable project roots. Session identities are local to the configured
 endpoint and keyed by adapter and session ID.
 
+The visible tree owns a passive scoped ACP connection per advertised adapter. It subscribes
+before listing, reconciles activity by epoch and revision, and coalesces catalog invalidations.
+Service groups require the service-wide capability on both sides. Archive inclusion is explicit
+on every page. Catalog and group edits use the same service identity and never load a session.
+Active and archived trees resolve parents independently. Open editors take precedence for
+their own live status and local unread hints.
+
 Each editor holds one observer and session store. Replay and live updates use
 the same fold. A ready or newly visible panel receives a replacement snapshot
 including the latest tool occurrences. The host batches subsequent notifications

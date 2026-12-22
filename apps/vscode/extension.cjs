@@ -91,7 +91,7 @@ function activate(context) {
     let rows;
     await observe(
       { agent, command },
-      { kind: 'list', all: true },
+      { kind: 'list', all: true, includeArchived: true },
       AbortSignal.any([signal, AbortSignal.timeout(120000)]),
       (event) => {
         rows = event.sharedRequests
@@ -177,12 +177,14 @@ function activate(context) {
     vscode.commands.registerCommand('gorynychUi.follow', async () => {
       const picked = await vscode.window.showQuickPick(
         catalog().then((rows) =>
-          rows.map((row) => ({
-            label: row.session.title || row.session.sessionId,
-            description: row.agent,
-            detail: row.session.sessionId + ' · ' + row.session.cwd,
-            row,
-          })),
+          rows
+            .filter((row) => !row.session._meta?.['gorynych/archived'])
+            .map((row) => ({
+              label: row.session.title || row.session.sessionId,
+              description: row.agent,
+              detail: row.session.sessionId + ' · ' + row.session.cwd,
+              row,
+            })),
         ),
         {
           placeHolder: 'Filter by title, agent, session ID or directory',
@@ -213,7 +215,30 @@ function activate(context) {
       },
     }),
   );
-  const sidebar = registerSidebar(vscode, context, list, (row, column) => select(row, column));
+  const sidebar = registerSidebar(
+    vscode,
+    context,
+    list,
+    (row, column) => select(row, column),
+    demo
+      ? undefined
+      : {
+          watch: async (signal, emit) => {
+            const { watchLibrary } = await load('gorynych/catalog.js');
+            return watchLibrary({ agent, command }, signal, emit);
+          },
+          change: async (adapter, service, action) => {
+            if (!vscode.workspace.isTrusted) throw Error('Trusted workspace required');
+            const { changeLibrary } = await load('gorynych/catalog.js');
+            return changeLibrary(
+              { agent: adapter, command },
+              service,
+              action,
+              AbortSignal.timeout(30000),
+            );
+          },
+        },
+  );
   context.subscriptions.push(
     vscode.commands.registerCommand('gorynychUi.revealSession', () =>
       sidebar.reveal(show?.activeRow()),
