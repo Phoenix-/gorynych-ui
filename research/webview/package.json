@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "name": "gorynych-webview-check",
+  "devDependencies": { "playwright-core": "1.56.1" }
+}

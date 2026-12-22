@@ -21,3 +21,10 @@ jobs:
         run: npm run bootstrap
       - name: Verify attribution, build the webview and run offline tests
         run: npm run verify
+      - name: Check webview controls and session inbox in headless Chrome
+        run: |
+          npm ci --prefix research/webview --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit 1 }
+          node research/webview/check.mjs
+          if ($LASTEXITCODE) { exit 1 }
+          node research/webview/inbox.mjs
