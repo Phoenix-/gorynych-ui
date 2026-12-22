@@ -44,6 +44,12 @@ export function createSessionStore() {
     { snapshot: SessionSnapshot; tools: Map<string, Extract<SessionBlock, { type: 'tool' }>> }
   >();
   return {
+    restore(value: SessionSnapshot): void {
+      const snapshot = copy(value);
+      const tools = new Map<string, Extract<SessionBlock, { type: 'tool' }>>();
+      for (const block of snapshot.blocks) if (block.type === 'tool') tools.set(block.toolCallId, block);
+      sessions.set(snapshot.sessionId, { snapshot, tools });
+    },
     apply(notification: SessionNotification): void {
       const n = copy(notification);
       let state = sessions.get(n.sessionId);

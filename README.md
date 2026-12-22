@@ -1,15 +1,16 @@
 # Gorynych UI
 
 A VS Code client for the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP).
-The goal is to browse [Gorynych](https://github.com/Phoenix-/gorynych) sessions in a sidebar
+Browse [Gorynych](https://github.com/Phoenix-/gorynych) sessions in a sidebar
 and follow conversations in independent editor tabs.
 
 ## Try the development preview
 
-The browser playground and VS Code extension display a synthetic transcript using
-[Acpira](https://github.com/hotic/acpira)'s React component. No Rust engine, agent
-credentials or running Gorynych service are needed. The [headless observer](apps/observer/README.md) can already list and follow
-real sessions. The editor preview still uses synthetic data. Sending prompts is out of scope here.
+The development extension follows live sessions via the local Gorynych bridge.
+The [headless observer](apps/observer/README.md) also works independently.
+For offline testing, the browser playground and extension demo use synthetic
+conversations rendered by [Acpira](https://github.com/hotic/acpira).
+Sending prompts is out of scope here.
 
 Use Git, Node.js 26 with npm and a Windows shell. From the repository root run
 
@@ -24,7 +25,7 @@ fixture dependencies separately. The root package includes the ACP client and Ty
 
 - Run `npm run playground` and open the local address it prints.
 - Follow the [VS Code development instructions](apps/vscode/README.md) to open the
-  same build in editor tabs. There is no published VSIX yet.
+  session tree or try the offline demo. There is no published VSIX yet.
 
 ## Follow development
 

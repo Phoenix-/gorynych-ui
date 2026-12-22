@@ -63,11 +63,22 @@ in other groups and show uncertainty until a reconnect has been reconciled.
 
 ## Implementation status
 
-The first workspace shares the presentation component in `packages/ui` between
-`apps/playground` and `apps/vscode`. Both display the same synthetic transcript.
-The development extension loads `dist/webview` from the repository root.
-A packaged extension will need its own copy of those assets and their notices.
+The extension reads the compiled observer from `dist/client`. Opening the
+sidebar starts a paginated, scoped catalog query. An unambiguous parent ID
+attaches its children across adapters. Missing, ambiguous and cyclic parents
+leave reachable project roots. Session identities are local to the configured
+endpoint and keyed by adapter and session ID.
 
-The ACP client, session state and Gorynych integration are planned boundaries.
-The [observer verification plan](observer-verification.md) defines acceptance
-cases for live integration. The fixture preview does not exercise them.
+Each editor holds one observer and session store. Replay and live updates use
+the same fold. A ready or newly visible panel receives a replacement snapshot
+including the latest tool occurrences. The host batches subsequent notifications
+in order and updates hidden sessions in memory. Disposal detaches that observer.
+The bridge owns service reconnect. Terminal failure is visible until the user
+reopens the session.
+
+The browser playground and VS Code use the same Acpira Thread in `dist/webview`.
+The presentation adapter maps structured tools, thoughts and Markdown. Diffs
+retain common edges and show the middle as a replacement. Multiple disjoint
+changes may overcount changed lines. Non-text attachments fall back to text.
+The [verification plan](observer-verification.md) covers outstanding two-client
+acceptance. Packaging still requires bundling the client, assets and notices.

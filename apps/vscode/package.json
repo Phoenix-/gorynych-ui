@@ -4,12 +4,75 @@
   "version": "0.0.1",
   "publisher": "gorynych-ui-local",
   "private": true,
-  "engines": { "vscode": "^1.85.0" },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
   "main": "./extension.cjs",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "contributes": {
     "commands": [
-      { "command": "gorynychUi.openFixture", "title": "Gorynych: Open Fixture Transcript" }
-    ]
-  }
+      {
+        "command": "gorynychUi.openFixture",
+        "title": "Gorynych: Open Fixture Transcript"
+      },
+      {
+        "command": "gorynychUi.refresh",
+        "title": "Gorynych: Refresh Sessions",
+        "icon": "$(refresh)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gorynychUi",
+          "title": "Gorynych",
+          "icon": "icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "gorynychUi": [
+        {
+          "id": "gorynychUi.sessions",
+          "name": "Sessions"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "gorynychUi.refresh",
+          "when": "view == gorynychUi.sessions",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Gorynych",
+      "properties": {
+        "gorynychUi.servicePath": {
+          "type": "string",
+          "scope": "application",
+          "default": "",
+          "description": "Absolute path to Gorynych.Service. Empty uses the per-user Windows installation or PATH."
+        },
+        "gorynychUi.agent": {
+          "type": "string",
+          "scope": "application",
+          "default": "codex-acp",
+          "description": "Offered adapter used to discover sessions across agents."
+        }
+      }
+    }
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "extensionKind": [
+    "ui"
+  ]
 }
