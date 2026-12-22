@@ -51,5 +51,8 @@ test('manifest parses as raw UTF-8 JSON', () => {
   const raw = fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8');
   const manifest = JSON.parse(raw);
   assert.equal(manifest.main, './extension.cjs');
-  assert.equal(manifest.contributes.commands[0].command, 'gorynychUi.openFixture');
+  const ids = manifest.contributes.commands.map((item) => item.command);
+  for (const id of ['openFixture', 'newSession', 'drafts', 'follow', 'reconnect'])
+    assert.ok(ids.includes('gorynychUi.' + id));
+  assert.equal(new Set(ids).size, ids.length);
 });

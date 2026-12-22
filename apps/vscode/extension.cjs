@@ -98,7 +98,7 @@ function activate(context) {
     );
     return rows;
   }
-  async function select(row, column, restored) {
+  async function select(row, column, restored, waitForLoad = false) {
     if (!show) {
       const [{ observe }, { createSessionStore }] = await Promise.all([
         load('gorynych/observer.js'),
@@ -107,26 +107,44 @@ function activate(context) {
       show ??= editors(
         context,
         create,
-        (r, signal, emit) =>
+        (r, signal, emit, inquiry) =>
           demo
-            ? demo.watch(r, signal, emit, createSessionStore)
+            ? demo.watch(r, signal, emit, createSessionStore, inquiry)
             : observe(
                 { command, agent: r.agent },
-                { kind: 'watch', activity: true, sessionId: r.session.sessionId, cwd: r.session.cwd },
+                {
+                  kind: 'watch',
+                  activity: true,
+                  inquiry,
+                  sessionId: r.session.sessionId,
+                  cwd: r.session.cwd,
+                },
                 signal,
                 emit,
               ),
         createSessionStore,
         async (adapter, id) =>
           (await catalog()).find((r) => r.agent === adapter && r.session.sessionId === id),
-        async (row, text, signal) => {
+        async (row, text, signal, attachments) => {
           if (demo) return demo.submit(row, text);
           const { sendPrompt } = await load('gorynych/prompt.js');
-          return sendPrompt({ command, agent: row.agent }, row.session, text, signal);
+          return sendPrompt({ command, agent: row.agent }, row.session, text, signal, attachments);
+        },
+        async (row, configId, value, signal) => {
+          if (demo) return demo.configure(row, configId, value);
+          const { setOption } = await load('gorynych/config.js');
+          return setOption({ command, agent: row.agent }, row.session, configId, value, signal);
+        },
+        demo ? 'demo' : command,
+        async (row, action, text, signal) => {
+          if (demo) throw Error('Turn controls unavailable in the offline demo');
+          const { control } = await load('gorynych/turn.js');
+          return control({ command, agent: row.agent }, row.session, action, text, signal);
         },
       );
     }
-    return show(row, column, restored);
+    if (!waitForLoad) return show(row, column, restored);
+    return new Promise((resolve, reject) => show(row, column, restored, { resolve, reject }));
   }
   let listing;
   function catalog() {
@@ -135,6 +153,22 @@ function activate(context) {
     }));
   }
   context.subscriptions.push(
+    vscode.commands.registerCommand('gorynychUi.drafts', async () => {
+      const choices = [];
+      for (const key of context.workspaceState.keys()) {
+        if (!key.startsWith('composer.v1.')) continue;
+        const [endpoint, adapter, id] = JSON.parse(key.slice('composer.v1.'.length));
+        if (endpoint !== (demo ? 'demo' : command)) continue;
+        choices.push({ label: adapter, description: id, adapter, id });
+      }
+      if (!choices.length)
+        return vscode.window.showInformationMessage('No drafts saved for this workspace.');
+      const item = await vscode.window.showQuickPick(choices, {
+        placeHolder: 'Open a saved draft',
+        matchOnDescription: true,
+      });
+      if (item) await select({ agent: item.adapter, session: { sessionId: item.id }, recover: true });
+    }),
     vscode.commands.registerCommand('gorynychUi.follow', async () => {
       const picked = await vscode.window.showQuickPick(
         catalog().then((rows) =>
@@ -175,6 +209,37 @@ function activate(context) {
     }),
   );
   registerSidebar(vscode, context, list, (row) => select(row));
+  require('./new-session.cjs').registerNewSession(
+    vscode,
+    context,
+    async () => {
+      if (demo) return ['demo', 'review'];
+      const { discoverAgents } = await load('gorynych/observer.js');
+      return discoverAgents({ command, agent }, AbortSignal.timeout(30000));
+    },
+    async (adapter, cwd, signal) => {
+      if (demo) return demo.create(adapter, cwd);
+      const { createSession } = await load('gorynych/config.js');
+      return createSession(
+        { command, agent: adapter },
+        cwd,
+        AbortSignal.any([signal, AbortSignal.timeout(150000)]),
+        async (created) => {
+          const row = {
+            agent: adapter,
+            session: { sessionId: created.sessionId, cwd },
+            configOptions: created.configOptions,
+          };
+          // Keep the creator attached until the observer owns this draft.
+          await select(row, undefined, undefined, true);
+        },
+      );
+    },
+    async (row) => {
+      await select(row);
+      void vscode.commands.executeCommand('gorynychUi.refresh');
+    },
+  );
   if (demo) {
     void select(demo.rows[0], vscode.ViewColumn.One).then(() =>
       select(demo.rows[1], vscode.ViewColumn.Beside),

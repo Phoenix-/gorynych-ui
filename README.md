@@ -10,8 +10,11 @@ The development extension follows live sessions via the local Gorynych bridge.
 The [headless observer](apps/observer/README.md) also works independently.
 For offline testing, the browser playground and extension demo use synthetic
 conversations rendered by [Acpira](https://github.com/hotic/acpira).
-Send text to an existing idle session from its editor. Keep Zed or another
-interactive client attached for permissions and questions.
+Use **Gorynych: New Session** to choose an agent and folder. Compose text, drop
+text files or supported images, complete slash commands and choose an advertised model.
+New sessions receive questions here. In an existing conversation use **Requests off**
+to opt in to permissions and forms. See the [extension guide](apps/vscode/README.md)
+for turn controls, recovery and local draft storage.
 
 Use Git, Node.js 26 with npm and a Windows shell. From the repository root run
 

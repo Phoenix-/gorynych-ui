@@ -3,6 +3,43 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { outbox } = require('./outbox.cjs');
 
+test('config changes share the send gate; live model metadata wins over a late response', async () => {
+  const task = Promise.withResolvers(),
+    messages = [];
+  const box = outbox(
+    () => assert.fail(),
+    () => task.promise,
+  );
+  const view = box.attach(
+    'tab',
+    { active: true },
+    (m) => messages.push(m),
+    () => ({}),
+  );
+  const configOptions = [{ id: 'model', category: 'model', currentValue: 'A' }];
+  view.options(
+    configOptions,
+    [{ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review' }] }],
+    true,
+  );
+  view.update(idle);
+  const ticket = view.model().ticket;
+  view.receive({ type: 'configure', id: 'change', ticket, configId: 'model', value: 'B' });
+  assert.equal(view.model().ticket, undefined);
+  view.receive({ type: 'submit', id: 'duplicate', ticket, text: 'test' });
+  assert.ok(messages.at(-1).error);
+  view.metadata({
+    sessionUpdate: 'config_option_update',
+    configOptions: [{ ...configOptions[0], currentValue: 'C' }],
+  });
+  task.resolve(configOptions);
+  await flush();
+  assert.equal(view.model().configOptions[0].currentValue, 'C');
+  assert.notEqual(view.model().ticket, ticket);
+  assert.equal(view.model().commands[0].name, 'review');
+  box.dispose();
+});
+
 const idle = { state: 'idle', readOnly: false };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 function harness(t) {

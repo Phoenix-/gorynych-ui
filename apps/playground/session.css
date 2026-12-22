@@ -1,3 +1,25 @@
+.turn-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 2px 6px;
+  font-size: 12px;
+}
+.turn-controls button,
+.session-input section[aria-label] button {
+  cursor: pointer;
+  border-radius: 4px;
+  background: var(--vscode-button-secondaryBackground, #333);
+  color: var(--vscode-button-secondaryForeground, #eee);
+  padding: 3px 8px;
+}
+.turn-controls button[aria-pressed='true'] {
+  color: var(--vscode-textLink-foreground, #89caff) !important;
+}
+.turn-controls button:disabled {
+  opacity: 0.5;
+}
 .session-input {
   flex: none;
   min-width: 0;
@@ -29,4 +51,28 @@
 .recovery button {
   cursor: pointer;
   color: var(--vscode-textLink-foreground, #8ecfff);
+}
+.session-input section[aria-label] :is(select, input:not([type='checkbox'])) {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 5px;
+  padding: 6px;
+  border: 1px solid var(--vscode-input-border, #555);
+  border-radius: 4px;
+  background: var(--vscode-input-background, #282828);
+  color: var(--vscode-input-foreground, inherit);
+}
+.session-input section[aria-label] :is(button, input, select):focus-visible,
+.turn-controls button:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder, #569cd6);
+}
+.session-input section[aria-label] pre {
+  font-size: 12px;
+  padding: 6px;
+  background: var(--vscode-textCodeBlock-background, #282828);
+}
+.session-input section[aria-label] button:hover,
+.turn-controls button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, #444);
 }

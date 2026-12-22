@@ -10,7 +10,7 @@
     "playground": "node scripts/build-ui.mjs --serve",
     "check:attribution": "node scripts/check-attribution.mjs",
     "test": "npm run typecheck && npm run test:observer && node --test \"apps/vscode/*.test.cjs\" research/composer/transport.test.mjs research/sdk/fixture.test.mjs && node research/ux/test.cjs",
-    "verify": "npm run build && node scripts/check-attribution.mjs --check-output && npm test",
+    "verify": "npm run build && node scripts/check-attribution.mjs --check-output && tsc -p tsconfig.ui.json && npm test",
     "observer": "node apps/observer/main.ts",
     "typecheck": "tsc -p tsconfig.json && tsc --strict --skipLibCheck --noEmit --module ESNext --target ES2023 --moduleResolution bundler --allowImportingTsExtensions packages/ui/project.test.ts apps/playground/smoke.ts",
     "test:observer": "node --test \"packages/*/*.test.ts\" \"apps/observer/*.test.ts\" \"packages/ui/*.test.ts\"",

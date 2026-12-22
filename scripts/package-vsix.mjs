@@ -13,7 +13,7 @@ try {
   execFileSync(process.execPath, [join(root, 'scripts/check-attribution.mjs'), '--check-output'], {
     stdio: 'inherit',
   });
-  for (const name of ['extension', 'editors', 'outbox', 'sidebar', 'html'])
+  for (const name of ['extension', 'editors', 'outbox', 'new-session', 'requests', 'sidebar', 'html'])
     copy('apps/vscode/' + name + '.cjs');
   copy('apps/vscode/icon.svg', 'icon.svg');
   for (const file of ['index.html', 'assets', 'notices']) copy('dist/webview/' + file);
@@ -21,6 +21,10 @@ try {
     'acp-client/index',
     'gorynych/observer',
     'gorynych/prompt',
+    'gorynych/scoped',
+    'gorynych/config',
+    'gorynych/interaction',
+    'gorynych/turn',
     'session-state/index',
     'transport/index',
   ])
@@ -37,10 +41,7 @@ try {
     copy(path);
   }
   writeFileSync(join(stage, 'package.json'), JSON.stringify(manifest, null, 2));
-  writeFileSync(
-    join(stage, 'README.md'),
-    '# Gorynych UI\n\nLocal text client preview. Keep an interactive client attached for permissions and questions. Open Gorynych in the Activity Bar or run **Gorynych: Follow Session**. Requires Gorynych.Service. Loading can start a session host.\n',
-  );
+  copy('apps/vscode/README.md', 'README.md');
   const output = resolve(root, 'dist', manifest.name + '-' + manifest.version + '.vsix');
   // Run npm through Node so paths with spaces work without a shell on Windows.
   execFileSync(

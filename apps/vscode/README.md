@@ -34,35 +34,52 @@ to a trusted executable and `gorynychUi.agent` to an offered adapter if
 `codex-acp` is unavailable. Reload the development window after configuration
 changes. Both settings are application-scoped. No workspace executable is required.
 
-## Send text to an existing session
+## Start or continue a conversation
 
-Open a session and check the title and adapter. Type in the Composer at the
-bottom of its editor. Send is available when the service reports **Idle** and
-the session is writable. An open tab keeps its draft while you switch editors,
-read older messages or reconnect the observer. You can type while the agent
-is working. Sending is disabled until the current turn finishes. Attachments,
-steering, cancellation, model changes and session creation are outside this preview.
+Choose **Gorynych: New Session** or **+** in Sessions. Pick an offered agent,
+then a local folder, and confirm. The editor waits for the service to report
+**Idle** before enabling send. Model and reasoning selectors follow the options
+advertised by this session. A change refreshes the available choices. Permission
+modes are outside these controls.
 
-**Keep Zed or another interactive client attached.** Opening a session may start
-its host. Neither opening the tab nor sending a message takes over permissions
-or questions. Work may pause if no interactive client can respond.
+Type `/` to complete commands reported by the agent. Dropped text files are
+included as labeled text. Sessions advertising image support can receive up to
+eight PNG, JPEG, GIF or WebP images totaling 8 MiB encoded. Other binary files
+are unsupported. The transcript may show an attachment placeholder.
 
-The host accepts a single submission at a time for each adapter/session pair.
-It rechecks activity and interactivity on resume. The service can still serialize
-simultaneous prompts from other clients. A failed submission is kept for copying
-in the editor. If delivery is uncertain, check history before sending again.
-The extension does not retry the message or cancel a running turn when a tab
-closes. The underlying bridge can retry an explicit service restart refusal.
+## Permissions and turns
 
-Drafts are in memory. Copy unsent text before closing or reloading a tab.
-Failed submission copies are held by the extension until dismissal or host exit.
-The [headless observer](../observer/README.md) remains read-only.
+**Requests on** means this editor is eligible for permissions and forms. New
+sessions start this way. Following or restoring a conversation starts with
+**Requests off**, so a working Zed window can continue to answer. Click the
+toggle to reconnect and change eligibility. The service chooses the most recent
+eligible client. Switching off or closing the panel releases outstanding requests.
+If no client can answer, work can pause. Only act on a request after reviewing
+its details. Unsupported form schemas can be declined or cancelled.
+
+While working, **Stop turn** requests cancellation. Wait for the service's state
+change. **Steer with draft** submits plain text into an advertised running turn.
+**Queue draft** arms one plain-text message for the next idle state while the
+editor has focus. Editing, disconnecting or closing disarms the queue. There is
+no automatic retry after uncertain delivery. Recheck the transcript first.
+A simultaneous message from another client may still be serialized by the service.
+The bridge can retry an explicit service restart refusal.
+
+## Drafts
+
+VS Code stores unsent text and staged attachments locally in workspace state
+under the service executable, adapter and session ID. This is ordinary editor
+storage, not a secret store. A draft above 8 MiB retains its last saved version.
+Use **Gorynych: Open Saved Draft** to recover a draft, including one whose empty
+server session disappeared. Clear the editor and remove its attachments to
+forget the saved draft. Host acceptance clears the sent draft. Failed submissions
+remain available in memory until dismissed or the host exits. The
+[headless observer](../observer/README.md) remains read-only.
 
 ## Reconnect and restoration
 
 Use **Gorynych: Follow Session** to search the current catalog by title,
-ID, agent or path. The webview persists only the agent and session ID with
-VS Code. On tab restoration the extension resolves them against a fresh
+ID, agent or path. The webview serializer stores the agent and session ID separately from drafts. On tab restoration the extension resolves them against a fresh
 catalog, obtains the current working directory, then loads the transcript.
 During catalog outages restored tabs stay open. After automatic retries
 are exhausted, reconnect the tab manually when the service is available. VS Code decides which tabs

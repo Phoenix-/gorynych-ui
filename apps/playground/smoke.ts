@@ -1,5 +1,5 @@
 // Only run by the isolated synthetic development smoke test.
-export function smoke(report: (data: unknown) => void) {
+export function smoke(draftText: () => string, report: (data: unknown) => void) {
   const started = performance.now();
   let anchor: number | undefined,
     previous = '',
@@ -33,7 +33,7 @@ export function smoke(report: (data: unknown) => void) {
     if (!timeout && second && view && height - view.clientHeight - top > 3) return;
     clearInterval(timer);
     const gap = height - (view?.clientHeight || 0) - top;
-    checkComposer(first, report, {
+    checkComposer(draftText, first, report, {
       doneFold,
       visibleBeforeTool,
       first,
@@ -67,6 +67,7 @@ export function smoke(report: (data: unknown) => void) {
 // Run only with the synthetic demo adapter. Keep a draft in one pane and
 // submit from the active pane while both transcripts continue to update.
 function checkComposer(
+  draftText: () => string,
   first: boolean,
   report: (data: unknown) => void,
   checks: Record<string, unknown>,
@@ -77,12 +78,17 @@ function checkComposer(
     return;
   }
   const token = first ? 'Unsent alpha draft' : 'Synthetic beta message';
+  const restored = field.value === token;
   const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
   setter.call(field, token);
   field.dispatchEvent(new Event('input', { bubbles: true }));
   setTimeout(() => {
     const button = document.querySelector<HTMLButtonElement>('.session-input .send-btn');
     const canSubmit = !!button && !button.disabled;
+    let draftConnected = false;
+    try {
+      draftConnected = draftText() === token;
+    } catch {}
     if (!first) button?.click();
     setTimeout(
       () => {
@@ -91,13 +97,58 @@ function checkComposer(
         const correct = first
           ? field.value === token && echoes === 0
           : field.value === '' && echoes === 1 && body.includes('Demo reply');
-        report({
-          ...checks,
-          canSubmit,
-          echoes,
-          correct,
-          passed: !!checks.passed && canSubmit && correct,
-        });
+        const finish = (interaction: boolean) =>
+          report({
+            interaction,
+            restored,
+            draftConnected,
+            ...checks,
+            model: document.querySelector('.session-input')?.textContent?.includes('Atlas'),
+            reasoning: document.querySelector('.session-input')?.textContent?.includes('High'),
+            canSubmit,
+            echoes,
+            correct,
+            passed: !!checks.passed && canSubmit && correct && interaction && draftConnected,
+          });
+        if (first) {
+          finish(true);
+          return;
+        }
+        document.querySelector<HTMLButtonElement>('.turn-controls button')?.click();
+        let phase = 0;
+        const timer = setInterval(() => {
+          const allow = document.querySelector<HTMLButtonElement>(
+            'section[aria-label="Permission request"] button',
+          );
+          const input = document.querySelector<HTMLInputElement>('.session-input form input');
+          if (allow && phase === 0) {
+            phase++;
+            allow.click();
+          } else if (input && phase === 1) {
+            phase++;
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+              input,
+              'beta',
+            );
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          } else if (phase === 2) {
+            phase++;
+            document
+              .querySelector<HTMLButtonElement>('.session-input form button[type=submit]')
+              ?.click();
+          }
+          if (
+            document.querySelector('[data-thread]')?.textContent?.includes('Demo interaction accepted')
+          ) {
+            clearInterval(timer);
+            clearTimeout(deadline);
+            finish(true);
+          }
+        }, 100);
+        const deadline = setTimeout(() => {
+          clearInterval(timer);
+          finish(false);
+        }, 5000);
       },
       first ? 4500 : 1800,
     );

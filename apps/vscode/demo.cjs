@@ -10,12 +10,38 @@ const rows = ['Plan the release', 'Review changes', 'Check dependencies'].map((t
   },
 }));
 const sessions = new Map();
+const settings = new Map();
+function options(id) {
+  if (!settings.has(id))
+    settings.set(
+      id,
+      ['model', 'thought_level'].map((category, i) => ({
+        category,
+        id: category,
+        name: i ? 'Reasoning' : 'Model',
+        type: 'select',
+        currentValue: i ? 'High' : 'Atlas',
+        options: (i ? ['Low', 'High'] : ['Atlas', 'Nova']).map((value) => ({ value, name: value })),
+      })),
+    );
+  return settings.get(id);
+}
+function configure(row, id, value) {
+  const list = options(row.session.sessionId);
+  list.find((c) => c.id === id).currentValue = value;
+  return list;
+}
+function create(agent, cwd) {
+  const sessionId = String(rows.length);
+  rows.push({ agent, session: { sessionId, title: 'Demo session ' + sessionId, cwd } });
+  return { sessionId, configOptions: options(sessionId) };
+}
 async function submit(row, value) {
   const emit = sessions.get(row.session.sessionId);
   if (!emit) throw Error('Demo session is gone');
   emit(value);
 }
-async function watch(row, signal, emit, createStore) {
+async function watch(row, signal, emit, createStore, inquiry) {
   const store = createStore();
   const { sessionId, title } = row.session;
   const text = (sessionUpdate, text) => ({
@@ -37,10 +63,52 @@ async function watch(row, signal, emit, createStore) {
       status: 'in_progress',
     },
   });
-  emit({ type: 'snapshot', state: store.get(sessionId) });
+  store.apply({
+    sessionId,
+    update: {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'review', description: 'Review changes' }],
+    },
+  });
+  emit({
+    type: 'snapshot',
+    result: { configOptions: options(sessionId) },
+    images: true,
+    state: store.get(sessionId),
+  });
   const send = (notification) => emit({ type: 'update', notification });
   const activity = (state) => emit({ type: 'activity', state, readOnly: false });
   activity('idle');
+  if (inquiry && sessionId === '1') {
+    void (async () => {
+      const reply = await inquiry(
+        'session/request_permission',
+        {
+          sessionId,
+          toolCall: { toolCallId: 'offline', title: 'Simulated read' },
+          options: [{ name: 'Allow demo', kind: 'allow_once', optionId: 'demo' }],
+        },
+        signal,
+      );
+      if (reply.outcome?.optionId !== 'demo') return;
+      const form = await inquiry(
+        'elicitation/create',
+        {
+          sessionId,
+          mode: 'form',
+          message: 'Demo question',
+          requestedSchema: {
+            type: 'object',
+            properties: { word: { type: 'string', title: 'Word' } },
+            required: ['word'],
+          },
+        },
+        signal,
+      );
+      if (form.action === 'accept' && form.content?.word === 'beta')
+        send(text('agent_message_chunk', 'Demo interaction accepted'));
+    })().catch(() => {});
+  }
   sessions.set(sessionId, (value) => {
     activity('running');
     send(text('user_message_chunk', value));
@@ -74,4 +142,4 @@ async function watch(row, signal, emit, createStore) {
   clearTimeout(timer);
   clearInterval(tick);
 }
-module.exports = { rows, watch, submit };
+module.exports = { rows, watch, submit, configure, create };
