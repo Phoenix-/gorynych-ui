@@ -35,6 +35,8 @@ function editors(
 
     const panel = createPanel(session.title || id, column, restored);
     let source = restored || row.recover ? undefined : row;
+    const preferenceKey = 'requests.v1.' + JSON.stringify([endpoint, agent, id]);
+    let preference = context.workspaceState?.get(preferenceKey);
     let stop,
       interactive = !!handoff,
       steering = false,
@@ -105,7 +107,12 @@ function editors(
         interactive !== message.enabled
       ) {
         if (!interactive && composer.model().readOnly) return;
-        interactive = message.enabled;
+        interactive = preference = message.enabled;
+        void context.workspaceState
+          ?.update(preferenceKey, preference)
+          .then(undefined, () =>
+            send({ type: 'draftError', error: 'Could not save request preference.' }),
+          );
         connect();
         return;
       }
@@ -208,6 +215,10 @@ function editors(
             source = resolved;
             panel.title = resolved.session.title || id;
           }
+          // New sessions have always been interactive. Followers of older services
+          // opt in explicitly to avoid taking the only request away from another editor.
+          const writable = source.session._meta?.['gorynych/interactivity'] !== 'read-only';
+          interactive = writable && (preference ?? (interactive || source.sharedRequests === true));
           await watch(
             source,
             signal,

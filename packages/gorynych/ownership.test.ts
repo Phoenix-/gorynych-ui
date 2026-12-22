@@ -2,6 +2,27 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { observe } from './observer.ts';
 
+test('passive catalog discovery identifies shared delivery only when explicitly advertised', async () => {
+  for (const flag of [undefined, 0, 1, 2]) {
+    const script = `
+    const readline=require('node:readline'), assert=require('node:assert/strict');
+    readline.createInterface({input:process.stdin}).on('line',line=>{
+      const m=JSON.parse(line);
+      if(m.method==='initialize')assert.equal(m.params._meta['gorynych/requests'],false);
+      const result=m.method==='initialize'?{protocolVersion:1,agentCapabilities:{sessionCapabilities:{list:{}},_meta:{'gorynych/sharedRequests':${flag}}}}:{sessions:[]};
+      console.log(JSON.stringify({jsonrpc:'2.0',id:m.id,result}));
+    });`;
+    const events: unknown[] = [];
+    await observe(
+      { agent: 'test', command: process.execPath, args: ['-e', script] },
+      { kind: 'list', all: false },
+      AbortSignal.timeout(10000),
+      (e) => events.push(e.sharedRequests),
+    );
+    assert.deepEqual(events, [flag === 1 ? true : undefined]);
+  }
+});
+
 test('only the opted-in session connection advertises forms and answers the scoped request', async () => {
   const script = `
  const readline=require('node:readline'),assert=require('node:assert/strict');

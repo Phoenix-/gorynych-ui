@@ -12,8 +12,9 @@ For offline testing, the browser playground and extension demo use synthetic
 conversations rendered by [Acpira](https://github.com/hotic/acpira).
 Use **Gorynych: New Session** to choose an agent and folder. Compose text, drop
 text files or supported images, complete slash commands and choose an advertised model.
-New sessions receive questions here. In an existing conversation use **Requests off**
-to opt in to permissions and forms. See the [extension guide](apps/vscode/README.md)
+New sessions receive questions here. On services supporting shared requests, writable
+sessions show the same question across editors. The first answer wins. Use the
+**Requests** toggle to change participation. See the [extension guide](apps/vscode/README.md)
 for turn controls, recovery and local draft storage.
 
 Use Git, Node.js 26 with npm and a Windows shell. From the repository root run

@@ -93,7 +93,9 @@ function activate(context) {
       { kind: 'list', all: true },
       AbortSignal.any([signal, AbortSignal.timeout(120000)]),
       (event) => {
-        rows = event.rows;
+        rows = event.sharedRequests
+          ? event.rows.map((row) => ({ ...row, sharedRequests: true }))
+          : event.rows;
       },
     );
     return rows;
