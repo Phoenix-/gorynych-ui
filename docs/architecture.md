@@ -61,8 +61,10 @@ selectors on config updates and revalidates the selected value with a scoped
 resume before changing it. It never lets the webview choose an executable or
 supply an agent or session ID for a write.
 
-Only a new editor or an explicitly enabled follower registers permission and
-form handlers. This watch connection advertises form elicitation. Pending
+New editors and writable followers of a service advertising
+`agentCapabilities._meta["gorynych/sharedRequests"] = 1` register permission
+and form handlers by default. An explicit per-session choice overrides the
+default. Older services keep opt-in followers. This watch connection advertises form elicitation. Pending
 requests use ephemeral IDs bound to that panel. Disconnect or withdrawal
 invalidates them. A request never becomes interactive by replaying its transcript.
 Steering requires both capability advertisements and an injected result. No

@@ -77,6 +77,7 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
       signal,
       () => {},
       async (api) => ({
+        sharedRequests: api.init.agentCapabilities?._meta?.['gorynych/sharedRequests'] === 1,
         scopes: request.all ? offered(api) : new Set([bridge.agent]),
         service: api.init._meta?.['gorynych/serviceId'],
         sessions: await api.list(request.cwd),
@@ -98,7 +99,7 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
       );
       for (const session of sessions) rows.push({ agent, session });
     }
-    emit({ type: 'catalog', rows });
+    emit({ type: 'catalog', rows, ...(catalog.sharedRequests ? { sharedRequests: true } : {}) });
     return;
   }
 

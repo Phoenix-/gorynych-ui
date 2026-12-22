@@ -31,6 +31,52 @@ function mockPanel(title, viewColumn) {
   };
   return panel;
 }
+test('shared request followers opt in automatically unless read-only or explicitly disabled', async (t) => {
+  const saved = new Map(),
+    calls = [];
+  const context = {
+    subscriptions: [],
+    workspaceState: { get: (k) => saved.get(k), update: async (k, v) => saved.set(k, v) },
+  };
+  const shared = { ...row('shared'), sharedRequests: true };
+  const open = editors(
+    context,
+    mockPanel,
+    (r, signal, emit, ask) =>
+      new Promise((resolve) => {
+        calls.push({ r, ask });
+        emit({ type: 'snapshot' });
+        emit({ type: 'activity', state: 'idle', readOnly: false });
+        signal.addEventListener('abort', resolve);
+      }),
+    createSessionStore,
+    async () => shared,
+  );
+  t.after(() => context.subscriptions.forEach((s) => s.dispose()));
+  open(row('old'), 1);
+  assert.equal(calls.at(-1).ask, undefined);
+  open(
+    {
+      ...row('locked'),
+      sharedRequests: true,
+      session: { ...row('locked').session, _meta: { 'gorynych/interactivity': 'read-only' } },
+    },
+    1,
+  );
+  assert.equal(calls.at(-1).ask, undefined);
+  const a = open(shared, 1);
+  assert.equal(typeof calls.at(-1).ask, 'function');
+  a.active = true;
+  a.receive({ type: 'ownership', enabled: false });
+  assert.equal(calls.at(-1).ask, undefined);
+  a.dispose();
+  const b = open(shared, 1, mockPanel('restored', 1));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(calls.at(-1).ask, undefined);
+  b.active = true;
+  b.receive({ type: 'ownership', enabled: true });
+  assert.equal(typeof calls.at(-1).ask, 'function');
+});
 const row = (agent) => ({ agent, session: { sessionId: 's', title: 'Same', cwd: '/p' } });
 function harness(t) {
   const context = { subscriptions: [] };

@@ -50,10 +50,12 @@ are unsupported. The transcript may show an attachment placeholder.
 ## Permissions and turns
 
 **Requests on** means this editor is eligible for permissions and forms. New
-sessions start this way. Following or restoring a conversation starts with
-**Requests off**, so a working Zed window can continue to answer. Click the
-toggle to reconnect and change eligibility. The service chooses the most recent
-eligible client. Switching off or closing the panel releases outstanding requests.
+sessions start this way. When the service advertises shared requests, writable
+followers also start with **Requests on**. All eligible clients can answer.
+The first response withdraws the other copies. Older services still select
+one recipient, so their followers start with **Requests off**. The toggle
+reconnects the tab and saves the choice per workspace, endpoint, agent and
+session. Switching off or closing the panel releases its outstanding requests.
 If no client can answer, work can pause. Only act on a request after reviewing
 its details. Unsupported form schemas can be declined or cancelled.
 
