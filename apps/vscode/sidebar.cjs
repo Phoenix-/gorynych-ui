@@ -48,13 +48,50 @@ function buildTree(rows) {
   return [...projects.values()].sort((a, b) => a.cwd.localeCompare(b.cwd));
 }
 
+function statusKey(row) {
+  return JSON.stringify([row.agent, row.session.sessionId]);
+}
+
+function decoration(row, live, stale) {
+  const snapshot = row.session._meta?.['gorynych/sessionState'];
+  const state = live?.state ?? (stale ? 'unknown' : snapshot?.state);
+  const unread = live?.unread;
+  const suffix = live ? (unread ? ' · Unread reply' : '') : ' · Last refresh';
+  if (state === 'disconnected')
+    return ['debug-disconnect', 'list.errorForeground', 'Disconnected' + suffix];
+  if (state === 'requires_action')
+    return ['bell', 'list.warningForeground', 'Action needed' + suffix];
+  if (state === 'running')
+    return [live ? 'loading~spin' : 'pulse', 'charts.blue', 'Working' + suffix];
+  if (state === 'idle' && unread) return ['mail', 'charts.green', 'Idle · Unread reply'];
+  if (state === 'idle') return ['circle-outline', 'descriptionForeground', 'Idle' + suffix];
+  return [
+    'comment-discussion',
+    'descriptionForeground',
+    'Activity unknown' + (unread ? ' · Unread reply' : ''),
+  ];
+}
+
 function registerSidebar(vscode, context, list, open) {
+  const activity = new Map(),
+    nodes = new Map(),
+    stale = new Set();
+  function updateStatus(row, next) {
+    if (disposed) return;
+    const key = statusKey(row);
+    if (next) activity.set(key, next);
+    else {
+      activity.delete(key);
+      stale.add(key);
+    }
+    const node = nodes.get(key);
+    if (node) changed.fire(node);
+  }
   const changed = new vscode.EventEmitter();
   let allowed = new Set();
   let roots = [],
     controller,
     generation = 0,
-    loaded = false,
     disposed = false;
   const provider = {
     onDidChangeTreeData: changed.event,
@@ -80,11 +117,24 @@ function registerSidebar(vscode, context, list, open) {
       );
       item.id = JSON.stringify(['session', agent, session.sessionId]);
       item.description = agent;
-      item.tooltip = [session.title || session.sessionId, agent, session.cwd, session.sessionId]
+      const key = statusKey(element.row);
+      const [icon, color, label] = decoration(element.row, activity.get(key), stale.has(key));
+      item.accessibilityInformation = { label: [item.label, agent, label].join(', ') };
+      item.tooltip = [
+        session.title || session.sessionId,
+        label,
+        agent,
+        session.cwd,
+        session.sessionId,
+      ]
         .filter(Boolean)
         .join('\n');
-      item.iconPath = new vscode.ThemeIcon('comment-discussion');
-      item.command = { command: 'gorynychUi.openSession', title: 'Open Session', arguments: [element] };
+      item.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor(color));
+      item.command = {
+        command: 'gorynychUi.openSession',
+        title: 'Open Session',
+        arguments: [element],
+      };
       return item;
     },
   };
@@ -94,13 +144,20 @@ function registerSidebar(vscode, context, list, open) {
     controller?.abort();
     const current = ++generation;
     controller = new AbortController();
-    view.message = 'Loading sessions…';
+    if (!roots.length) view.message = 'Loading sessions…';
     try {
       const rows = await list(controller.signal);
       if (disposed || current !== generation) return;
       roots = buildTree(rows);
+      nodes.clear();
+      stale.clear();
+      const stack = [...roots];
+      while (stack.length) {
+        const node = stack.pop();
+        if (node.row) nodes.set(statusKey(node.row), node);
+        for (const child of node.children) stack.push(child);
+      }
       allowed = new Set(rows);
-      loaded = true;
       view.message = roots.length ? undefined : 'No sessions found.';
       changed.fire();
     } catch (error) {
@@ -113,7 +170,7 @@ function registerSidebar(vscode, context, list, open) {
     changed,
     view,
     view.onDidChangeVisibility(({ visible }) => {
-      if (visible && !loaded) void refresh();
+      if (visible) void refresh();
     }),
     vscode.commands.registerCommand('gorynychUi.refresh', refresh),
     vscode.commands.registerCommand('gorynychUi.openSession', (element) =>
@@ -129,7 +186,7 @@ function registerSidebar(vscode, context, list, open) {
   ];
   context.subscriptions.push(...subscriptions);
   if (view.visible) void refresh();
-  return view;
+  return { view, updateStatus };
 }
 
 module.exports = { registerSidebar };

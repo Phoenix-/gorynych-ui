@@ -32,6 +32,12 @@ function setup(list, open = () => {}) {
     EventEmitter,
     TreeItem,
     ThemeIcon: class {
+      constructor(id, color) {
+        this.id = id;
+        this.color = color;
+      }
+    },
+    ThemeColor: class {
       constructor(id) {
         this.id = id;
       }
@@ -52,10 +58,11 @@ function setup(list, open = () => {}) {
     },
   };
   const context = { subscriptions: [] };
-  registerSidebar(vscode, context, list, open);
+  const { updateStatus } = registerSidebar(vscode, context, list, open);
   return {
     view,
     commands,
+    updateStatus,
     context,
     provider,
     show() {
@@ -132,7 +139,10 @@ test('refresh cancels stale results, retains previous data on failure and suppor
   await next;
   pending[0].resolve([row('a', 'old', 'Old')]);
   await tick();
-  assert.equal(api.provider.getChildren(api.provider.getChildren()[0])[0].row.session.sessionId, 'new');
+  assert.equal(
+    api.provider.getChildren(api.provider.getChildren()[0])[0].row.session.sessionId,
+    'new',
+  );
   const fail = api.commands['gorynychUi.refresh']();
   pending[2].reject(new Error('offline'));
   await fail;
@@ -143,4 +153,44 @@ test('refresh cancels stale results, retains previous data on failure and suppor
   await retry;
   assert.equal(api.view.message, 'No sessions found.');
   api.context.subscriptions.forEach((s) => s.dispose());
+});
+
+test('native status is scoped, live updates override snapshots and closure drops stale activity', async () => {
+  const a = row('a', 's', 'One'),
+    b = row('b', 's', 'Two');
+  a.session._meta = { 'gorynych/sessionState': { state: 'running' } };
+  const api = setup(async () => [a, b]);
+  api.show();
+  await tick();
+  const item = (index = 0) => {
+    const [root] = api.provider.getChildren();
+    return api.provider.getTreeItem(api.provider.getChildren(root)[index]);
+  };
+  assert.equal(item().iconPath.id, 'pulse');
+  assert.match(item().tooltip, /Last refresh/);
+  const identity = item().id;
+  for (const [state, unread, icon] of [
+    ['running', false, 'loading~spin'],
+    ['requires_action', true, 'bell'],
+    ['idle', true, 'mail'],
+    ['idle', false, 'circle-outline'],
+    ['disconnected', false, 'debug-disconnect'],
+    ['unknown', false, 'comment-discussion'],
+  ]) {
+    api.updateStatus(a, { state, unread });
+    assert.equal(item().id, identity);
+    assert.equal(item().label, 'One');
+    assert.equal(item().description, 'a');
+    assert.equal(item().iconPath.id, icon);
+    assert.ok(item().iconPath.color.id);
+    assert.equal(item().accessibilityInformation.label.includes('Unread reply'), unread);
+    assert.equal(item(1).iconPath.id, 'comment-discussion');
+  }
+  api.updateStatus(a, { state: 'idle' });
+  await api.commands['gorynychUi.refresh']();
+  assert.equal(item().iconPath.id, 'circle-outline');
+  api.updateStatus(a, undefined);
+  assert.equal(item().iconPath.id, 'comment-discussion');
+  await api.commands['gorynychUi.refresh']();
+  assert.equal(item().iconPath.id, 'pulse');
 });

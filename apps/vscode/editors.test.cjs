@@ -295,7 +295,10 @@ test('draft survives closing the original tab, stays scoped and clears on empty'
     createSessionStore,
   );
   t.after(() => context.subscriptions.forEach((s) => s.dispose()));
-  const draft = { text: 'unfinished', drafts: [{ kind: 'image', mimeType: 'image/png', data: 'YWJj' }] };
+  const draft = {
+    text: 'unfinished',
+    drafts: [{ kind: 'image', mimeType: 'image/png', data: 'YWJj' }],
+  };
   const first = open(row('a'), 1);
   first.receive({ type: 'draft', draft });
   first.dispose();
@@ -340,4 +343,61 @@ test('new tab handoff waits for load, ownership toggle withdraws requests and pa
   calls[1].emit({ type: 'activity', state: 'idle', readOnly: true });
   panel.receive({ type: 'ownership', enabled: true });
   assert.equal(calls.length, 2);
+});
+
+test('activity and unseen live text update the sidebar without marking replay or stale events unread', async (t) => {
+  const statuses = [],
+    calls = [],
+    context = { subscriptions: [] };
+  const open = editors(
+    context,
+    mockPanel,
+    (row, signal, emit, inquiry) =>
+      new Promise((resolve, reject) => {
+        calls.push({ emit, inquiry, reject });
+        signal.addEventListener('abort', () => resolve(), { once: true });
+      }),
+    createSessionStore,
+    undefined,
+    undefined,
+    undefined,
+    'local',
+    undefined,
+    (_, s) => statuses.push(s),
+  );
+  t.after(() => context.subscriptions.forEach((s) => s.dispose()));
+  const panel = open({ ...row('a'), sharedRequests: true }, 1);
+  panel.active = false;
+  const { emit, inquiry, reject } = calls[0];
+  const notification = {
+    sessionId: 's',
+    update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Hi' } },
+  };
+  const store = createSessionStore();
+  store.apply(notification);
+  emit({ type: 'snapshot', state: store.get('s') });
+  emit({ type: 'activity', state: 'idle', readOnly: false });
+  assert.deepEqual(statuses.at(-1), { state: 'idle', unread: false });
+  const controller = new AbortController();
+  const question = inquiry('elicitation/create', {}, controller.signal);
+  assert.equal(statuses.at(-1).state, 'requires_action');
+  controller.abort();
+  await assert.rejects(question);
+  assert.equal(statuses.at(-1).state, 'idle');
+  emit({ type: 'activity', state: 'running', readOnly: false });
+  emit({ type: 'update', notification });
+  const count = statuses.length;
+  emit({ type: 'update', notification });
+  assert.equal(statuses.length, count);
+  emit({ type: 'activity', state: 'idle', readOnly: false });
+  assert.deepEqual(statuses.at(-1), { state: 'idle', unread: true });
+  panel.active = true;
+  panel.changed();
+  assert.deepEqual(statuses.at(-1), { state: 'idle', unread: false });
+  reject(Error('offline'));
+  await new Promise((resolve) => setImmediate(resolve));
+  emit({ type: 'activity', state: 'running' });
+  assert.equal(statuses.at(-1).state, 'disconnected');
+  panel.dispose();
+  assert.equal(statuses.at(-1), undefined);
 });

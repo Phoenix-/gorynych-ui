@@ -1,7 +1,7 @@
 {
   "name": "gorynych-ui-development",
   "displayName": "Gorynych UI (Preview)",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "gorynych-ui-local",
   "private": true,
   "engines": {

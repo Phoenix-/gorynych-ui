@@ -81,7 +81,7 @@ function run(t, mode, flag, hasBuild = true) {
     if (flag === undefined) delete process.env.GORYNYCH_UI_TWO_PANELS;
     else process.env.GORYNYCH_UI_TWO_PANELS = flag;
     Module._load = function (request, ...rest) {
-      if (request === './sidebar.cjs') return { registerSidebar() {} };
+      if (request === './sidebar.cjs') return { registerSidebar: () => ({ updateStatus() {} }) };
       return request === 'vscode' ? fake : originalLoad.call(this, request, ...rest);
     };
     delete require.cache[require.resolve('./extension.cjs')];

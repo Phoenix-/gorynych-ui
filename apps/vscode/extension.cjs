@@ -143,6 +143,7 @@ function activate(context) {
           const { control } = await load('gorynych/turn.js');
           return control({ command, agent: row.agent }, row.session, action, text, signal);
         },
+        sidebar.updateStatus,
       );
     }
     if (!waitForLoad) return show(row, column, restored);
@@ -210,7 +211,7 @@ function activate(context) {
       },
     }),
   );
-  registerSidebar(vscode, context, list, (row) => select(row));
+  const sidebar = registerSidebar(vscode, context, list, (row) => select(row));
   require('./new-session.cjs').registerNewSession(
     vscode,
     context,

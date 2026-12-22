@@ -34,6 +34,20 @@ to a trusted executable and `gorynychUi.agent` to an offered adapter if
 `codex-acp` is unavailable. Reload the development window after configuration
 changes. Both settings are application-scoped. No workspace executable is required.
 
+## Session icons
+
+The native Sessions tree uses the active VS Code product icons and theme colors.
+Hover a row for its activity label. Screen readers also receive the agent and activity.
+
+- A spinner means an open editor is following a running session. A pulse shows work at the last catalog refresh.
+- A bell means input is needed. A disconnected plug marks a failed editor connection.
+- An envelope means an idle editor received new agent text while inactive. Activating that tab clears the mark. History replay does not set it. This local hint lasts for the lifetime of the tab and says nothing about assignment completion or delivery.
+- A circle means idle. A discussion icon means activity is unknown.
+
+Existing editor connections provide live updates. For other rows the catalog refreshes
+when the tree becomes visible or on **Gorynych: Refresh Sessions**. Closing an editor
+discards its live indicator until the next refresh. No session is loaded to decorate a row.
+
 ## Start or continue a conversation
 
 Choose **Gorynych: New Session** or **+** in Sessions. Pick an offered agent,
