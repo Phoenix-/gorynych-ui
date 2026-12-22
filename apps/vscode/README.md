@@ -4,7 +4,7 @@
 
 Run `npm run bootstrap` then `npm run package:vsix` from the repository root.
 Install the resulting file from `dist` with **Extensions: Install from VSIX**.
-The local package includes the observer, its pinned runtime dependencies,
+The local package includes the client, its pinned runtime dependencies,
 the built webview and notices. No checkout or development flag is required
 at runtime. Uninstall **Gorynych UI (Preview)** to remove the extension.
 
@@ -34,9 +34,29 @@ to a trusted executable and `gorynychUi.agent` to an offered adapter if
 `codex-acp` is unavailable. Reload the development window after configuration
 changes. Both settings are application-scoped. No workspace executable is required.
 
-Each editor uses an [observer](../observer/README.md) with interactive requests
-disabled. Opening a session may start its host. The extension never sends a
-prompt or a cancel. Approval and question routing alongside Zed remain under test.
+## Send text to an existing session
+
+Open a session and check the title and adapter. Type in the Composer at the
+bottom of its editor. Send is available when the service reports **Idle** and
+the session is writable. An open tab keeps its draft while you switch editors,
+read older messages or reconnect the observer. You can type while the agent
+is working. Sending is disabled until the current turn finishes. Attachments,
+steering, cancellation, model changes and session creation are outside this preview.
+
+**Keep Zed or another interactive client attached.** Opening a session may start
+its host. Neither opening the tab nor sending a message takes over permissions
+or questions. Work may pause if no interactive client can respond.
+
+The host accepts a single submission at a time for each adapter/session pair.
+It rechecks activity and interactivity on resume. The service can still serialize
+simultaneous prompts from other clients. A failed submission is kept for copying
+in the editor. If delivery is uncertain, check history before sending again.
+The extension does not retry the message or cancel a running turn when a tab
+closes. The underlying bridge can retry an explicit service restart refusal.
+
+Drafts are in memory. Copy unsent text before closing or reloading a tab.
+Failed submission copies are held by the extension until dismissal or host exit.
+The [headless observer](../observer/README.md) remains read-only.
 
 ## Reconnect and restoration
 
@@ -70,7 +90,7 @@ Get-ChildItem $profile -Recurse -Filter demo.jsonl | Get-Content
 Remove-Item Env:GORYNYCH_UI_DEMO, Env:GORYNYCH_UI_SMOKE -ErrorAction SilentlyContinue
 ```
 
-Both records should have `passed: true`, distinct session markers, Markdown
+The smoke test also types an independent draft in each editor, sends only from the second and checks the echo count. Both records should have `passed: true`, distinct session markers, Markdown
 and an edit target. The text preceding the edit must remain visible outside
 any Done fold. Only synthetic measurements are recorded. The smoke check
 does not inspect pixels. Use **Gorynych: Open Fixture Transcript** for the

@@ -13,10 +13,17 @@ try {
   execFileSync(process.execPath, [join(root, 'scripts/check-attribution.mjs'), '--check-output'], {
     stdio: 'inherit',
   });
-  for (const name of ['extension', 'editors', 'sidebar', 'html']) copy('apps/vscode/' + name + '.cjs');
+  for (const name of ['extension', 'editors', 'outbox', 'sidebar', 'html'])
+    copy('apps/vscode/' + name + '.cjs');
   copy('apps/vscode/icon.svg', 'icon.svg');
   for (const file of ['index.html', 'assets', 'notices']) copy('dist/webview/' + file);
-  for (const file of ['acp-client/index', 'gorynych/observer', 'session-state/index', 'transport/index'])
+  for (const file of [
+    'acp-client/index',
+    'gorynych/observer',
+    'gorynych/prompt',
+    'session-state/index',
+    'transport/index',
+  ])
     copy('dist/client/' + file + '.js');
   writeFileSync(join(stage, 'dist/client/package.json'), JSON.stringify({ type: 'module' }));
   copy('THIRD_PARTY_NOTICES.md');
@@ -32,7 +39,7 @@ try {
   writeFileSync(join(stage, 'package.json'), JSON.stringify(manifest, null, 2));
   writeFileSync(
     join(stage, 'README.md'),
-    '# Gorynych UI\n\nLocal observer preview. Open Gorynych in the Activity Bar or run **Gorynych: Follow Session**. Requires Gorynych.Service. Loading can start a session host.\n',
+    '# Gorynych UI\n\nLocal text client preview. Keep an interactive client attached for permissions and questions. Open Gorynych in the Activity Bar or run **Gorynych: Follow Session**. Requires Gorynych.Service. Loading can start a session host.\n',
   );
   const output = resolve(root, 'dist', manifest.name + '-' + manifest.version + '.vsix');
   // Run npm through Node so paths with spaces work without a shell on Windows.

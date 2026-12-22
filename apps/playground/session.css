@@ -1,0 +1,32 @@
+.session-input {
+  flex: none;
+  min-width: 0;
+  max-height: 50%;
+  overflow: auto;
+  padding: 8px clamp(8px, 3vw, 24px) 12px;
+}
+.session-input p[role='status'] {
+  font-size: 12px;
+  opacity: 0.8;
+  margin: 4px 8px 0;
+}
+.session-input .recovery {
+  border-left: 3px solid var(--vscode-editorWarning-foreground, #e1b45c);
+  padding: 6px 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.recovery textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  margin: 0.5em 0;
+  padding: 6px;
+  background: var(--vscode-input-background, #242424);
+  color: inherit;
+}
+.recovery button {
+  cursor: pointer;
+  color: var(--vscode-textLink-foreground, #8ecfff);
+}

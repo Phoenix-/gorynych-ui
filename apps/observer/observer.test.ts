@@ -86,3 +86,71 @@ test('discovery rejects an unadvertised starting scope before publishing rows', 
     /advertised agent/,
   );
 });
+
+test('activity uses newer live revision over an in-flight load', async () => {
+  const stop = new AbortController();
+  const events: any[] = [];
+  await observe(
+    { ...bridge, agent: 'activity' },
+    { kind: 'watch', sessionId: 'same-id', cwd: process.cwd(), activity: true },
+    AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
+    (event) => {
+      events.push(event);
+      if (event.type === 'activity' && event.state === 'idle') setImmediate(() => stop.abort());
+    },
+  ).catch((error) => {
+    if (!stop.signal.aborted) throw error;
+  });
+  assert.deepEqual(
+    events.filter((event) => event.type === 'activity'),
+    [
+      { type: 'activity', state: 'running', readOnly: false },
+      { type: 'activity', state: 'idle', readOnly: false },
+    ],
+  );
+  assert.equal(events[0].type, 'snapshot');
+});
+
+test('missing activity and interactivity fail closed', async () => {
+  const stop = new AbortController();
+  const events: any[] = [];
+  await observe(
+    bridge,
+    { kind: 'watch', sessionId: 'same-id', cwd: process.cwd(), activity: true },
+    AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
+    (event) => {
+      events.push(event);
+      if (event.type === 'activity') setImmediate(() => stop.abort());
+    },
+  ).catch((error) => {
+    if (!stop.signal.aborted) throw error;
+  });
+  assert.deepEqual(
+    events.find((event) => event.type === 'activity'),
+    { type: 'activity', state: 'unknown', readOnly: true },
+  );
+});
+
+test('new epoch retires the old epoch and interactivity changes are emitted', async () => {
+  const stop = new AbortController();
+  const events: any[] = [];
+  await observe(
+    { ...bridge, agent: 'activitychanges' },
+    { kind: 'watch', sessionId: 'same-id', cwd: process.cwd(), activity: true },
+    AbortSignal.any([stop.signal, AbortSignal.timeout(10000)]),
+    (event) => {
+      events.push(event);
+      if (event.type === 'activity' && event.readOnly) setImmediate(() => stop.abort());
+    },
+  ).catch((error) => {
+    if (!stop.signal.aborted) throw error;
+  });
+  assert.deepEqual(
+    events.filter((event) => event.type === 'activity'),
+    [
+      { type: 'activity', state: 'idle', readOnly: false },
+      { type: 'activity', state: 'requires_action', readOnly: false },
+      { type: 'activity', state: 'requires_action', readOnly: true },
+    ],
+  );
+});

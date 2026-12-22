@@ -1,11 +1,13 @@
 'use strict';
 
 // One subscription per editor. Only the extension host owns the bridge.
-function editors(context, createPanel, watch, createStore, resolveSession) {
+function editors(context, createPanel, watch, createStore, resolveSession, submit) {
+  const outgoing = require('./outbox.cjs').outbox(submit);
   const tabs = new Map();
   context.subscriptions.push({
     dispose() {
       for (const { panel } of [...tabs.values()]) panel.dispose();
+      outgoing.dispose();
     },
   });
   function open(row, column, restored) {
@@ -45,20 +47,31 @@ function editors(context, createPanel, watch, createStore, resolveSession) {
         /* panel disposed during delivery */
       });
     }
+    const composer = outgoing.attach(key, panel, send, () => (loaded && !failure ? source : undefined));
     function sync() {
       if (!ready || !tabs.has(key)) return;
       pending = [];
-      send({ type: 'state', agent, sessionId: id, loaded, state: store.get(id), failure });
+      send({
+        type: 'state',
+        agent,
+        sessionId: id,
+        cwd: source?.session.cwd || '',
+        composer: composer.model(),
+        loaded,
+        state: store.get(id),
+        failure,
+      });
     }
     panel.onDidDispose(() => {
       tabs.delete(key);
+      composer.detach();
       clearTimeout(timer);
       clearTimeout(deadline);
       clearTimeout(retry);
       stop?.abort();
     });
     panel.webview.onDidReceiveMessage((message) => {
-      if (message?.type !== 'ready') return;
+      if (message?.type !== 'ready') return composer.receive(message);
       ready = true;
       sync();
     });
@@ -78,6 +91,7 @@ function editors(context, createPanel, watch, createStore, resolveSession) {
       stop?.abort();
       stop = new AbortController();
       const { signal } = stop;
+      composer.update();
       if (loaded) {
         failure = 'Reconnecting…';
         sync();
@@ -86,6 +100,7 @@ function editors(context, createPanel, watch, createStore, resolveSession) {
         if (signal.aborted) return;
         clearTimeout(deadline);
         stop.abort();
+        composer.update();
         failure = String(error?.message || error);
         if ((loaded || restored) && attempts < 3) {
           failure += ' · Retrying…';
@@ -107,6 +122,10 @@ function editors(context, createPanel, watch, createStore, resolveSession) {
           }
           await watch(source, signal, (event) => {
             if (signal.aborted) return;
+            if (event.type === 'activity' && loaded) {
+              composer.update(event);
+              return;
+            }
             if (event.type === 'snapshot') {
               clearTimeout(deadline);
               store.reset(id);

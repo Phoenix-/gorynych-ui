@@ -18,6 +18,7 @@ export async function withClient<T>(
   options: {
     meta?: Record<string, unknown>;
     onUpdate: (notification: SessionNotification) => void;
+    notifications?: Record<string, (params: unknown) => void>;
     signal?: AbortSignal;
   },
   run: (api: ObserverClient) => Promise<T>,
@@ -41,6 +42,15 @@ export async function withClient<T>(
       if (active) options.onUpdate(params);
     },
   );
+  for (const [method, handler] of Object.entries(options.notifications ?? {})) {
+    app.onNotification(
+      method,
+      (value: unknown) => value,
+      ({ params }) => {
+        if (active) handler(params);
+      },
+    );
+  }
   const connection = app.connect(stream);
   const abort = () => connection.close(options.signal?.reason ?? new Error('Aborted'));
   options.signal?.addEventListener('abort', abort, { once: true });

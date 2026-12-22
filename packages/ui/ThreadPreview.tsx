@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { Turn } from '@acpira/shared/transcript';
 import { Thread } from '@acpira-ui/shell/Thread';
 import { AppearanceContext, appearanceDataAttrs, BASE_APPEARANCE } from '@acpira-ui/appearance';
@@ -16,11 +16,17 @@ export function ThreadPreview({
   agent,
   status,
   failure,
+  composer,
+  running = false,
+  loaded = true,
 }: {
   turns: Turn[];
   agent?: string;
   status?: string;
   failure?: string;
+  composer?: ReactNode;
+  running?: boolean;
+  loaded?: boolean;
 }) {
   const shell = useRef<HTMLDivElement>(null);
   return (
@@ -43,10 +49,10 @@ export function ThreadPreview({
           </span>
         </header>
         {agent && !turns.length ? (
-          <div style={{ padding: 24, opacity: 0.75 }}>
+          <div style={{ padding: 24, opacity: 0.75, flex: 1 }}>
             {failure
               ? 'To retry now, run Gorynych: Reconnect Active Session.'
-              : status === 'Following'
+              : loaded
                 ? 'No messages yet.'
                 : 'Loading session history…'}
           </div>
@@ -54,13 +60,18 @@ export function ThreadPreview({
           <AppearanceContext.Provider value={transcriptAppearance}>
             <Thread
               turns={turns}
-              running={false}
+              running={running}
               wide={false}
               replayKey={0}
               agents={[]}
               agentId={agent || 'fixture'}
               onPermission={() => {}}
             />
+          </AppearanceContext.Provider>
+        )}
+        {composer && (
+          <AppearanceContext.Provider value={transcriptAppearance}>
+            {composer}
           </AppearanceContext.Provider>
         )}
       </ShellLayerContext.Provider>

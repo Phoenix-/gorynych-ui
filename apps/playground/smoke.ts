@@ -33,7 +33,7 @@ export function smoke(report: (data: unknown) => void) {
     if (!timeout && second && view && height - view.clientHeight - top > 3) return;
     clearInterval(timer);
     const gap = height - (view?.clientHeight || 0) - top;
-    report({
+    checkComposer(first, report, {
       doneFold,
       visibleBeforeTool,
       first,
@@ -63,4 +63,43 @@ export function smoke(report: (data: unknown) => void) {
       ),
     });
   }, 200);
+}
+// Run only with the synthetic demo adapter. Keep a draft in one pane and
+// submit from the active pane while both transcripts continue to update.
+function checkComposer(
+  first: boolean,
+  report: (data: unknown) => void,
+  checks: Record<string, unknown>,
+) {
+  const field = document.querySelector<HTMLTextAreaElement>('.session-input textarea');
+  if (!field) {
+    report({ ...checks, passed: false, missingInput: true });
+    return;
+  }
+  const token = first ? 'Unsent alpha draft' : 'Synthetic beta message';
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+  setter.call(field, token);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+  setTimeout(() => {
+    const button = document.querySelector<HTMLButtonElement>('.session-input .send-btn');
+    const canSubmit = !!button && !button.disabled;
+    if (!first) button?.click();
+    setTimeout(
+      () => {
+        const body = document.querySelector('[data-thread]')?.textContent || '';
+        const echoes = body.split('Synthetic beta message').length - 1;
+        const correct = first
+          ? field.value === token && echoes === 0
+          : field.value === '' && echoes === 1 && body.includes('Demo reply');
+        report({
+          ...checks,
+          canSubmit,
+          echoes,
+          correct,
+          passed: !!checks.passed && canSubmit && correct,
+        });
+      },
+      first ? 4500 : 1800,
+    );
+  }, 300);
 }
