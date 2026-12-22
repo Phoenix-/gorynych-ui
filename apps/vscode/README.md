@@ -71,7 +71,8 @@ Remove-Item Env:GORYNYCH_UI_DEMO, Env:GORYNYCH_UI_SMOKE -ErrorAction SilentlyCon
 ```
 
 Both records should have `passed: true`, distinct session markers, Markdown
-and an edit target. Only synthetic measurements are recorded. The smoke check
+and an edit target. The text preceding the edit must remain visible outside
+any Done fold. Only synthetic measurements are recorded. The smoke check
 does not inspect pixels. Use **Gorynych: Open Fixture Transcript** for the
 static playground. The separate `GORYNYCH_UI_TWO_PANELS=1` development flag
 opens two static fixtures. Webviews cannot connect to the network.

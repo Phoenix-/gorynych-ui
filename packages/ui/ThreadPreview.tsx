@@ -1,11 +1,15 @@
 import { useRef } from 'react';
 import type { Turn } from '@acpira/shared/transcript';
 import { Thread } from '@acpira-ui/shell/Thread';
-import { appearanceDataAttrs, BASE_APPEARANCE } from '@acpira-ui/appearance';
+import { AppearanceContext, appearanceDataAttrs, BASE_APPEARANCE } from '@acpira-ui/appearance';
 import { registerCssProperties } from '@acpira-ui/registerProperties';
 import { ShellLayerContext } from '@acpira-ui/ui/Popover';
 
 registerCssProperties();
+
+// An observer receives other clients' turns without owning their prompt lifecycle.
+// Keep intermediate replies visible even when the most recent block is a tool.
+const transcriptAppearance = { ...BASE_APPEARANCE, fold: 'cursor' as const };
 
 export function ThreadPreview({
   turns,
@@ -24,7 +28,7 @@ export function ThreadPreview({
       ref={shell}
       className="acp-shell playground"
       data-theme="dark"
-      {...appearanceDataAttrs(BASE_APPEARANCE)}
+      {...appearanceDataAttrs(transcriptAppearance)}
     >
       <ShellLayerContext.Provider value={shell}>
         <header>
@@ -47,15 +51,17 @@ export function ThreadPreview({
                 : 'Loading session history…'}
           </div>
         ) : (
-          <Thread
-            turns={turns}
-            running={false}
-            wide={false}
-            replayKey={0}
-            agents={[]}
-            agentId={agent || 'fixture'}
-            onPermission={() => {}}
-          />
+          <AppearanceContext.Provider value={transcriptAppearance}>
+            <Thread
+              turns={turns}
+              running={false}
+              wide={false}
+              replayKey={0}
+              agents={[]}
+              agentId={agent || 'fixture'}
+              onPermission={() => {}}
+            />
+          </AppearanceContext.Provider>
         )}
       </ShellLayerContext.Provider>
     </div>

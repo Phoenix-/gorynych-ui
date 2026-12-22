@@ -79,7 +79,10 @@ a fresh replay. VS Code tab restoration resolves the saved agent and session
 ID through the current catalog. No transcript is saved in webview state.
 
 The browser playground and VS Code use the same Acpira Thread in `dist/webview`.
-The presentation adapter maps structured tools, thoughts and Markdown. Diffs
+The presentation adapter maps structured tools, thoughts and Markdown.
+Acpira's cursor fold mode keeps intermediate replies visible when tools follow
+them. An observer does not own the active prompt, so a tool at the tail should
+never imply that the entire turn has finished. Diffs
 retain common edges and show the middle as a replacement. Multiple disjoint
 changes may overcount changed lines. Non-text attachments fall back to text.
 The [verification plan](observer-verification.md) covers outstanding two-client
