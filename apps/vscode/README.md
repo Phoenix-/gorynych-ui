@@ -44,12 +44,14 @@ Use **Gorynych: Follow Session** to search the current catalog by title,
 ID, agent or path. The webview persists only the agent and session ID with
 VS Code. On tab restoration the extension resolves them against a fresh
 catalog, obtains the current working directory, then loads the transcript.
-Unavailable sessions are reported and closed. VS Code decides which tabs
+During catalog outages restored tabs stay open. After automatic retries
+are exhausted, reconnect the tab manually when the service is available. VS Code decides which tabs
 to restore according to its own window settings.
 
 The stdio bridge owns its resumable link. After an established bridge exits,
 the editor keeps the visible history and tries a new bridge after 1, 2 and
-4 seconds. The retry budget is per tab and resets on manual reconnect.
+4 seconds. The retry budget covers consecutive failures, including failed catalog
+lookups on restoration. Successful replay and manual reconnect both reset it.
 **Gorynych: Reconnect Active Session** detaches just that tab's observer and
 starts a fresh replay. Both paths replace the old snapshot on success.
 The extension does not cancel the agent's turn. A full replay can only
@@ -69,7 +71,8 @@ Remove-Item Env:GORYNYCH_UI_DEMO, Env:GORYNYCH_UI_SMOKE -ErrorAction SilentlyCon
 ```
 
 Both records should have `passed: true`, distinct session markers, Markdown
-and an edit target. Only synthetic measurements are recorded. The smoke check
+and an edit target. The text preceding the edit must remain visible outside
+any Done fold. Only synthetic measurements are recorded. The smoke check
 does not inspect pixels. Use **Gorynych: Open Fixture Transcript** for the
 static playground. The separate `GORYNYCH_UI_TWO_PANELS=1` development flag
 opens two static fixtures. Webviews cannot connect to the network.

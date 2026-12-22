@@ -20,6 +20,7 @@ async function watch(row, signal, emit, createStore) {
     store.apply(text('user_message_chunk', title + ' · ' + i));
     store.apply(text('agent_message_chunk', 'Checked **module ' + i + '**. All tests passed.'));
   }
+  store.apply(text('agent_message_chunk', '\n\nInspecting the version file.'));
   store.apply({
     sessionId,
     update: {

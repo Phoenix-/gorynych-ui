@@ -9,6 +9,9 @@ export function smoke(report: (data: unknown) => void) {
     const body = view?.textContent || '';
     const checks = (body.match(/Check \d+ complete/g) || []).length;
     const markdown = !!view?.querySelector('[data-streamdown="strong"], strong');
+    const tail = view?.querySelector<HTMLElement>('[data-exchange]:last-child');
+    const doneFold = !!view?.querySelector('[title="Done"]');
+    const visibleBeforeTool = (tail || view)?.innerText.includes('Inspecting the version file.');
     const edit = body.includes('version.ts');
     const done = body.includes('Ready for review.');
     const first = body.includes('Plan the release');
@@ -31,6 +34,8 @@ export function smoke(report: (data: unknown) => void) {
     clearInterval(timer);
     const gap = height - (view?.clientHeight || 0) - top;
     report({
+      doneFold,
+      visibleBeforeTool,
       first,
       second,
       markdown,
@@ -46,6 +51,8 @@ export function smoke(report: (data: unknown) => void) {
       anchor,
       exchanges: view?.querySelectorAll('[data-exchange]').length,
       passed: !!(
+        !doneFold &&
+        visibleBeforeTool &&
         markdown &&
         edit &&
         done &&

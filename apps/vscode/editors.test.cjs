@@ -183,3 +183,53 @@ test(
     );
   },
 );
+test('each successful replay renews the retry budget, consecutive failures stay bounded', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { calls, open } = harness(t);
+  const panel = open(row('a'), 1);
+  panel.active = true;
+  const drop = async (delay) => {
+    calls.at(-1).reject(new Error('EOF'));
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(delay);
+  };
+  for (let i = 0; i < 5; i++) {
+    calls.at(-1).emit({ type: 'snapshot', state: null });
+    await drop(1000);
+    assert.equal(calls.length, i + 2);
+  }
+  await drop(2000);
+  await drop(4000);
+  await drop(60000);
+  assert.equal(calls.length, 8);
+  open.reconnect();
+  assert.equal(calls.length, 9);
+});
+test('closing a restoring tab suppresses late discovery and further retries', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const lookup = Promise.withResolvers();
+  let requests = 0,
+    watches = 0;
+  const panel = mockPanel('Original', 1);
+  const open = editors(
+    { subscriptions: [] },
+    () => panel,
+    () => {
+      watches++;
+    },
+    createSessionStore,
+    () => {
+      requests++;
+      return lookup.promise;
+    },
+  );
+  open(row('a'), 1, panel);
+  panel.receive({ type: 'ready' });
+  panel.dispose();
+  lookup.resolve(row('a'));
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(130000);
+  assert.equal(requests, 1);
+  assert.equal(watches, 0);
+  assert.equal(panel.title, 'Original');
+});
