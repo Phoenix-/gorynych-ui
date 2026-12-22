@@ -99,6 +99,9 @@ test('equal IDs on different adapters use distinct editors, reveal original grou
   const a = open(row('a'), 1),
     b = open(row('b'), 2);
   assert.notEqual(a, b);
+  assert.equal(open.activeRow(), undefined);
+  b.active = true;
+  assert.equal(open.activeRow().agent, 'b');
   assert.equal(open(row('a'), 2), a);
   assert.equal(a.revealed, 1);
   assert.equal(calls.length, 2);

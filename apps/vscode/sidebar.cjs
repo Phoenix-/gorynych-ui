@@ -88,7 +88,17 @@ function registerSidebar(vscode, context, list, open) {
     if (node) changed.fire(node);
   }
   const changed = new vscode.EventEmitter();
-  let allowed = new Set();
+  const parents = new WeakMap();
+  let pending,
+    revealId = 0;
+  function valid(node) {
+    return (
+      !disposed &&
+      node?.kind === 'session' &&
+      node.row?.session &&
+      nodes.get(statusKey(node.row)) === node
+    );
+  }
   let roots = [],
     controller,
     generation = 0,
@@ -96,6 +106,7 @@ function registerSidebar(vscode, context, list, open) {
   const provider = {
     onDidChangeTreeData: changed.event,
     getChildren: (element) => (element ? element.children : roots),
+    getParent: (node) => parents.get(node),
     getTreeItem(element) {
       if (element.kind === 'project') {
         const label = element.cwd
@@ -116,6 +127,7 @@ function registerSidebar(vscode, context, list, open) {
           : vscode.TreeItemCollapsibleState.None,
       );
       item.id = JSON.stringify(['session', agent, session.sessionId]);
+      item.contextValue = parents.get(element)?.kind === 'session' ? 'childSession' : 'session';
       item.description = agent;
       const key = statusKey(element.row);
       const [icon, color, label] = decoration(element.row, activity.get(key), stale.has(key));
@@ -139,8 +151,17 @@ function registerSidebar(vscode, context, list, open) {
     },
   };
   const view = vscode.window.createTreeView('gorynychUi.sessions', { treeDataProvider: provider });
-  async function refresh() {
-    if (disposed || !view.visible) return;
+  function refresh() {
+    if (view.visible && !disposed) return startLoad();
+  }
+  function startLoad() {
+    const task = load();
+    pending = task;
+    return task.finally(() => {
+      if (pending === task) pending = undefined;
+    });
+  }
+  async function load() {
     controller?.abort();
     const current = ++generation;
     controller = new AbortController();
@@ -155,9 +176,11 @@ function registerSidebar(vscode, context, list, open) {
       while (stack.length) {
         const node = stack.pop();
         if (node.row) nodes.set(statusKey(node.row), node);
-        for (const child of node.children) stack.push(child);
+        for (const child of node.children) {
+          parents.set(child, node);
+          stack.push(child);
+        }
       }
-      allowed = new Set(rows);
       view.message = roots.length ? undefined : 'No sessions found.';
       changed.fire();
     } catch (error) {
@@ -166,16 +189,43 @@ function registerSidebar(vscode, context, list, open) {
       changed.fire();
     }
   }
+  async function reveal(row) {
+    if (!row || disposed) return;
+    const request = ++revealId;
+    const key = statusKey(row);
+    // VS Code can resolve the focus command before its visibility event arrives.
+    // Start discovery independently and let the visibility event reuse the same request.
+    if (!view.visible) await vscode.commands.executeCommand('gorynychUi.sessions.focus');
+    if (disposed || request !== revealId) return;
+    if (!pending && (!view.visible || !nodes.has(key))) startLoad();
+    while (pending && !disposed && request === revealId) await pending;
+    if (disposed || request !== revealId) return;
+    const node = nodes.get(key);
+    if (!node) {
+      vscode.window.showWarningMessage(
+        view.message || 'This session is not in the current catalog.',
+      );
+      return;
+    }
+    await view.reveal(node, { select: true, focus: true });
+  }
   const subscriptions = [
     changed,
     view,
     view.onDidChangeVisibility(({ visible }) => {
-      if (visible) void refresh();
+      if (visible && !pending) void refresh();
     }),
     vscode.commands.registerCommand('gorynychUi.refresh', refresh),
     vscode.commands.registerCommand('gorynychUi.openSession', (element) =>
-      element?.kind === 'session' && allowed.has(element.row) ? open(element.row) : undefined,
+      valid(element) ? open(element.row) : undefined,
     ),
+    vscode.commands.registerCommand('gorynychUi.openBeside', (element) =>
+      valid(element) ? open(element.row, vscode.ViewColumn.Beside) : undefined,
+    ),
+    vscode.commands.registerCommand('gorynychUi.openParent', (element) => {
+      const parent = parents.get(element);
+      if (valid(element) && valid(parent)) return open(parent.row);
+    }),
     {
       dispose() {
         disposed = true;
@@ -186,7 +236,7 @@ function registerSidebar(vscode, context, list, open) {
   ];
   context.subscriptions.push(...subscriptions);
   if (view.visible) void refresh();
-  return { view, updateStatus };
+  return { view, updateStatus, reveal };
 }
 
 module.exports = { registerSidebar };

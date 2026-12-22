@@ -34,6 +34,12 @@ to a trusted executable and `gorynychUi.agent` to an offered adapter if
 `codex-acp` is unavailable. Reload the development window after configuration
 changes. Both settings are application-scoped. No workspace executable is required.
 
+## Native session navigation
+
+- Hover a session and click the split icon, or right-click and choose **Open Session to the Side**. Existing editors are focused in their own group. Each session keeps one observer.
+- Right-click a child and choose **Open Parent Session**. This action appears only for an unambiguous parent in the current tree. Project folders and unresolved or cyclic links do not offer it.
+- Use the tree icon on the session editor or **Gorynych: Reveal Active Session in Tree** to expand the path and select the session, even with the sidebar hidden.
+
 ## Session icons
 
 The native Sessions tree uses the active VS Code product icons and theme colors.

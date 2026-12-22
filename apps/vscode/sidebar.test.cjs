@@ -30,6 +30,7 @@ function setup(list, open = () => {}) {
   }
   const vscode = {
     EventEmitter,
+    ViewColumn: { Beside: -2 },
     TreeItem,
     ThemeIcon: class {
       constructor(id, color) {
@@ -51,6 +52,12 @@ function setup(list, open = () => {}) {
       },
     },
     commands: {
+      async executeCommand(name) {
+        assert.equal(name, 'gorynychUi.sessions.focus');
+        if (view.delayVisibility) return;
+        view.visible = true;
+        listeners.forEach((f) => f({ visible: true }));
+      },
       registerCommand(name, fn) {
         commands[name] = fn;
         return { dispose() {} };
@@ -58,11 +65,12 @@ function setup(list, open = () => {}) {
     },
   };
   const context = { subscriptions: [] };
-  const { updateStatus } = registerSidebar(vscode, context, list, open);
+  const { updateStatus, reveal } = registerSidebar(vscode, context, list, open);
   return {
     view,
     commands,
     updateStatus,
+    reveal,
     context,
     provider,
     show() {
@@ -193,4 +201,78 @@ test('native status is scoped, live updates override snapshots and closure drops
   assert.equal(item().iconPath.id, 'comment-discussion');
   await api.commands['gorynychUi.refresh']();
   assert.equal(item().iconPath.id, 'pulse');
+});
+
+test('native navigation resolves actual parents, opens beside and ignores stale commands', async () => {
+  const opened = [];
+  const parent = row('a', '1', 'Parent'),
+    child = row('b', '2', 'Child', '1');
+  const api = setup(
+    async () => [parent, child, row('b', '3', 'Missing', 'absent')],
+    (...args) => opened.push(args),
+  );
+  const { provider, commands, view } = api;
+  const calls = [];
+  view.reveal = async (item, options) => calls.push({ item, options });
+  await api.reveal(row('b', '2', 'Restored'));
+  const [project] = provider.getChildren();
+  const [root, orphan] = provider.getChildren(project);
+  const [nested] = provider.getChildren(root);
+  assert.deepEqual(calls, [{ item: nested, options: { select: true, focus: true } }]);
+  assert.equal(provider.getParent(nested), root);
+  assert.equal(provider.getParent(root), project);
+  assert.equal(provider.getParent(project), undefined);
+  assert.equal(provider.getTreeItem(nested).contextValue, 'childSession');
+  assert.equal(provider.getTreeItem(orphan).contextValue, 'session');
+  commands['gorynychUi.openParent'](nested);
+  commands['gorynychUi.openBeside'](nested);
+  commands['gorynychUi.openParent'](orphan);
+  commands['gorynychUi.openBeside'](project);
+  await commands['gorynychUi.refresh']();
+  commands['gorynychUi.openParent'](nested);
+  commands['gorynychUi.openBeside'](nested);
+  assert.deepEqual(opened, [[parent], [child, -2]]);
+});
+
+test('only the latest reveal wins across a concurrent catalog refresh', async () => {
+  const requests = [],
+    selected = [];
+  const api = setup(() => new Promise((resolve) => requests.push(resolve)));
+  api.view.reveal = async (node) => selected.push(node.row.agent);
+  api.show();
+  const a = row('a', 'same', 'A'),
+    b = row('b', 'same', 'B');
+  const first = api.reveal(a);
+  const refresh = api.commands['gorynychUi.refresh']();
+  const next = api.reveal(b);
+  requests[1]([a, b]);
+  await refresh;
+  requests[0]([a]);
+  await Promise.all([first, next]);
+  assert.deepEqual(selected, ['b']);
+});
+
+test('focus can resolve before visibility without losing selection or loading twice', async () => {
+  const target = row('a', '1', 'Target');
+  let count = 0,
+    resolve,
+    selected;
+  const api = setup(() => {
+    count++;
+    return new Promise((done) => {
+      resolve = done;
+    });
+  });
+  api.view.delayVisibility = true;
+  api.view.reveal = async (node) => {
+    selected = node.row;
+  };
+  const pending = api.reveal(target);
+  await tick();
+  assert.equal(count, 1);
+  api.show();
+  assert.equal(count, 1);
+  resolve([target]);
+  await pending;
+  assert.equal(selected, target);
 });

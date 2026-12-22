@@ -63,6 +63,7 @@ function editors(
       attempts = 0;
     const store = createStore();
     const entry = {
+      row,
       panel,
       restart: () => {
         attempts = 0;
@@ -318,10 +319,9 @@ function editors(
     connect();
     return panel;
   }
-  open.reconnect = () => {
-    const current = [...tabs.values()].find((e) => e.panel.active);
-    current?.restart();
-  };
+  const active = () => [...tabs.values()].find((entry) => entry.panel.active);
+  open.activeRow = () => active()?.row;
+  open.reconnect = () => active()?.restart();
   return open;
 }
 module.exports = { editors };

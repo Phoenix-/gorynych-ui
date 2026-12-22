@@ -139,7 +139,7 @@ test('a missing build disposes failed panels and reports actionable errors', (t)
   assert.ok(panels.every((panel) => panel.disposed));
   assert.equal(errors.length, 2);
   assert.match(errors[0], /could not load its webview build/);
-  assert.equal(subscriptions.length, 6);
+  assert.equal(subscriptions.length, 7);
 });
 test('restoring a panel with invalid identity never attempts a connection', async (t) => {
   const { serializer, warnings, panels } = run(t, 1, undefined);
