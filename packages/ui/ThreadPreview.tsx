@@ -41,7 +41,7 @@ export function ThreadPreview({
         {agent && !turns.length ? (
           <div style={{ padding: 24, opacity: 0.75 }}>
             {failure
-              ? 'Close and reopen the tab to retry.'
+              ? 'To retry now, run Gorynych: Reconnect Active Session.'
               : status === 'Following'
                 ? 'No messages yet.'
                 : 'Loading session history…'}

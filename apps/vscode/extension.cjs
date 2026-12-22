@@ -117,6 +117,8 @@ function activate(context) {
                 emit,
               ),
         createSessionStore,
+        async (adapter, id) =>
+          (await catalog()).find((r) => r.agent === adapter && r.session.sessionId === id),
       );
     }
     return show(row, column, restored);
@@ -152,11 +154,12 @@ function activate(context) {
         try {
           if (typeof state?.agent !== 'string' || typeof state?.sessionId !== 'string')
             throw Error('Missing session identity');
-          const row = (await catalog()).find(
-            (r) => r.agent === state.agent && r.session.sessionId === state.sessionId,
+          // Register the panel before discovery so a temporary outage cannot dispose it.
+          await select(
+            { agent: state.agent, session: { sessionId: state.sessionId } },
+            panel.viewColumn,
+            panel,
           );
-          if (!row) throw Error('Session is no longer listed');
-          await select(row, panel.viewColumn, panel);
         } catch (error) {
           panel.dispose();
           void vscode.window.showWarningMessage(

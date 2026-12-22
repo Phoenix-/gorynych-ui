@@ -1,7 +1,7 @@
 'use strict';
 
 // One subscription per editor. Only the extension host owns the bridge.
-function editors(context, createPanel, watch, createStore) {
+function editors(context, createPanel, watch, createStore, resolveSession) {
   const tabs = new Map();
   context.subscriptions.push({
     dispose() {
@@ -20,6 +20,7 @@ function editors(context, createPanel, watch, createStore) {
     }
 
     const panel = createPanel(session.title || id, column, restored);
+    let source = restored ? undefined : row;
     let stop;
     let deadline,
       retry,
@@ -81,20 +82,37 @@ function editors(context, createPanel, watch, createStore) {
         failure = 'Reconnecting…';
         sync();
       }
-      deadline = setTimeout(() => {
-        failure = 'Replay timed out. Use Gorynych: Reconnect Active Session.';
-        sync();
+      function failed(error) {
+        if (signal.aborted) return;
+        clearTimeout(deadline);
         stop.abort();
-      }, 120000);
+        failure = String(error?.message || error);
+        if ((loaded || restored) && attempts < 3) {
+          failure += ' · Retrying…';
+          retry = setTimeout(connect, 1000 * 2 ** attempts++);
+        } else {
+          failure += ' · Use Gorynych: Reconnect Active Session.';
+        }
+        sync();
+      }
+      deadline = setTimeout(() => failed(new Error('Replay timed out')), 120000);
       void (async () => {
         try {
-          await watch(row, signal, (event) => {
+          if (!source) {
+            const resolved = await resolveSession(agent, id);
+            if (signal.aborted) return;
+            if (!resolved) throw new Error('Session is no longer listed');
+            source = resolved;
+            panel.title = resolved.session.title || id;
+          }
+          await watch(source, signal, (event) => {
             if (signal.aborted) return;
             if (event.type === 'snapshot') {
               clearTimeout(deadline);
               store.reset(id);
               if (event.state) store.restore(event.state);
               loaded = true;
+              attempts = 0;
               failure = undefined;
               sync();
             } else if (event.type === 'update' && event.notification.sessionId === id) {
@@ -110,14 +128,7 @@ function editors(context, createPanel, watch, createStore) {
           });
           throw new Error('Bridge stopped');
         } catch (error) {
-          if (signal.aborted) return;
-          clearTimeout(deadline);
-          failure = String(error.message || error);
-          if (loaded && attempts < 3) {
-            failure += ' · Retrying…';
-            retry = setTimeout(connect, 1000 * 2 ** attempts++);
-          }
-          sync();
+          failed(error);
         }
       })();
     }

@@ -156,60 +156,74 @@ test('restoring a panel with invalid identity never attempts a connection', asyn
   assert.match(warnings[0], /Missing session identity/);
   assert.equal(panels.length, 0);
 });
-test('restoration uses a fresh catalog, reuses the panel and ignores saved content', async (t) => {
-  const { serializer, warnings, panels, dist, subscriptions } = run(t, 1, undefined);
-  const client = path.join(dist, '..', 'client');
-  for (const name of ['gorynych', 'session-state'])
-    fs.mkdirSync(path.join(client, name), { recursive: true });
-  fs.writeFileSync(path.join(client, 'package.json'), '{"type":"module"}');
-  fs.writeFileSync(
-    path.join(client, 'session-state', 'index.js'),
-    `
+for (const offline of [false, true])
+  test('restore against fresh catalog, initially offline=' + offline, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const { serializer, warnings, panels, dist, subscriptions } = run(t, 1, undefined);
+    const client = path.join(dist, '..', 'client');
+    for (const name of ['gorynych', 'session-state'])
+      fs.mkdirSync(path.join(client, name), { recursive: true });
+    fs.writeFileSync(path.join(client, 'package.json'), '{"type":"module"}');
+    fs.writeFileSync(
+      path.join(client, 'session-state', 'index.js'),
+      `
     export const createSessionStore=()=>({reset(){},get(){return null}});
   `,
-  );
-  fs.writeFileSync(
-    path.join(client, 'gorynych', 'observer.js'),
-    `
+    );
+    fs.writeFileSync(
+      path.join(client, 'gorynych', 'observer.js'),
+      `
+    let offline=${offline};
     export async function observe(bridge,req,signal,emit){
+      if(req.kind==='list'&&offline){offline=false;throw Error('catalog unavailable');}
       if(req.kind==='list') return emit({rows:[{agent:'alpha',session:{sessionId:'s',cwd:'/fresh',title:'Current'}}]});
       if(req.cwd!=='/fresh'||bridge.agent!=='alpha'||req.kind!=='watch')throw Error('wrong restore');
       emit({type:'snapshot',state:null});
       await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
     }
   `,
-  );
-  const messages = [];
-  const restored = {
-    visible: true,
-    viewColumn: 2,
-    onDidDispose(fn) {
-      this.dispose = fn;
-    },
-    onDidChangeViewState() {},
-    webview: {
-      cspSource: 'https://local.example',
-      asWebviewUri: () => 'https://local.example/example.js',
-      onDidReceiveMessage(fn) {
-        this.receive = fn;
+    );
+    const messages = [];
+    const restored = {
+      dispose() {
+        assert.fail('restored panel closed');
       },
-      postMessage(m) {
-        messages.push(m);
-        return Promise.resolve(true);
+      visible: true,
+      viewColumn: 2,
+      onDidDispose(fn) {
+        this.dispose = fn;
       },
-    },
-  };
-  t.after(() => subscriptions.forEach((s) => s.dispose()));
-  await serializer.deserializeWebviewPanel(restored, {
-    agent: 'alpha',
-    sessionId: 's',
-    cwd: '/stale',
-    blocks: ['ignored'],
+      onDidChangeViewState() {},
+      webview: {
+        cspSource: 'https://local.example',
+        asWebviewUri: () => 'https://local.example/example.js',
+        onDidReceiveMessage(fn) {
+          this.receive = fn;
+        },
+        postMessage(m) {
+          messages.push(m);
+          return Promise.resolve(true);
+        },
+      },
+    };
+    t.after(() => subscriptions.forEach((s) => s.dispose()));
+    await serializer.deserializeWebviewPanel(restored, {
+      agent: 'alpha',
+      sessionId: 's',
+      cwd: '/stale',
+      blocks: ['ignored'],
+    });
+    assert.deepEqual(warnings, []);
+    assert.equal(panels.length, 0);
+    restored.webview.receive({ type: 'ready' });
+    await new Promise((resolve) => setImmediate(resolve));
+    if (offline) {
+      assert.match(messages.at(-1).failure, /catalog unavailable/);
+      t.mock.timers.tick(1000);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(restored.title, 'Current');
+    assert.equal(messages.at(-1).loaded, true);
+    assert.equal(messages.at(-1).failure, undefined);
+    assert.equal(messages.at(-1).state, null);
   });
-  assert.deepEqual(warnings, []);
-  assert.equal(panels.length, 0);
-  assert.equal(restored.title, 'Current');
-  restored.webview.receive({ type: 'ready' });
-  assert.equal(messages[0].loaded, true);
-  assert.equal(messages[0].state, null);
-});
