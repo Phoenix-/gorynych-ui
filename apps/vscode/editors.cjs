@@ -11,6 +11,7 @@ function editors(
   configure,
   endpoint = 'local',
   control,
+  updateStatus = () => {},
 ) {
   const outgoing = require('./outbox.cjs').outbox(submit, configure);
   const tabs = new Map();
@@ -41,7 +42,22 @@ function editors(
       interactive = !!handoff,
       steering = false,
       controlling = false;
-    const inbox = require('./requests.cjs').requests(panel, send);
+    let activity = 'unknown',
+      unread = false,
+      asking = false,
+      lastStatus;
+    function publishStatus() {
+      if (tabs.get(key) !== entry) return;
+      const state = asking ? 'requires_action' : activity;
+      if (lastStatus?.state === state && lastStatus.unread === unread) return;
+      lastStatus = { state, unread };
+      updateStatus(row, lastStatus);
+    }
+    const inbox = require('./requests.cjs').requests(panel, (message) => {
+      asking = message.requests.length > 0;
+      publishStatus();
+      send(message);
+    });
     let deadline,
       retry,
       attempts = 0;
@@ -65,7 +81,9 @@ function editors(
         /* panel disposed during delivery */
       });
     }
-    const composer = outgoing.attach(key, panel, send, () => (loaded && !failure ? source : undefined));
+    const composer = outgoing.attach(key, panel, send, () =>
+      loaded && !failure ? source : undefined,
+    );
     function sync() {
       if (!ready || !tabs.has(key)) return;
       pending = [];
@@ -88,6 +106,7 @@ function editors(
       handoff?.reject(new Error('New session closed before loading'));
       handoff = undefined;
       tabs.delete(key);
+      updateStatus(row, undefined);
       composer.detach();
       clearTimeout(timer);
       clearTimeout(deadline);
@@ -136,7 +155,12 @@ function editors(
         )
           return reply('Turn control unavailable');
         controlling = true;
-        void control(source, action, text, AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]))
+        void control(
+          source,
+          action,
+          text,
+          AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]),
+        )
           .then(
             () => reply(),
             (error) => reply(String(error?.message || error)),
@@ -157,7 +181,10 @@ function editors(
           return;
         }
         void Promise.resolve(
-          context.workspaceState.update(draftKey, draft.text || draft.drafts.length ? draft : undefined),
+          context.workspaceState.update(
+            draftKey,
+            draft.text || draft.drafts.length ? draft : undefined,
+          ),
         ).then(
           () => send({ type: 'draftError', error: '' }),
           () => send({ type: 'draftError', error: 'Cannot save draft. Copy it before closing.' }),
@@ -172,6 +199,10 @@ function editors(
     panel.onDidChangeViewState(() => {
       const shown = !visible && panel.visible;
       visible = panel.visible;
+      if (panel.active && unread) {
+        unread = false;
+        publishStatus();
+      }
       if (shown) sync();
     });
     // The bridge already handles link recovery. Only replace a dead bridge, or one
@@ -181,7 +212,9 @@ function editors(
       clearTimeout(deadline);
       clearTimeout(timer);
       timer = undefined;
+      activity = 'unknown';
       stop?.abort();
+      publishStatus();
       stop = new AbortController();
       const { signal } = stop;
       composer.update();
@@ -194,7 +227,9 @@ function editors(
         clearTimeout(deadline);
         handoff?.reject(error);
         handoff = undefined;
+        activity = 'disconnected';
         stop.abort();
+        publishStatus();
         composer.update();
         failure = String(error?.message || error);
         if ((loaded || restored) && attempts < 3) {
@@ -225,6 +260,8 @@ function editors(
             (event) => {
               if (signal.aborted) return;
               if (event.type === 'activity' && loaded) {
+                activity = event.state;
+                publishStatus();
                 composer.update(event);
                 return;
               }
@@ -248,6 +285,16 @@ function editors(
                 store.apply(event.notification);
                 composer.metadata(event.notification.update);
                 const u = event.notification.update;
+                if (
+                  !panel.active &&
+                  !unread &&
+                  u.sessionUpdate === 'agent_message_chunk' &&
+                  u.content?.type === 'text' &&
+                  u.content.text?.trim()
+                ) {
+                  unread = true;
+                  publishStatus();
+                }
                 if (u.sessionUpdate === 'session_info_update' && u.title) panel.title = u.title;
                 if (!ready || !panel.visible) return;
                 pending.push(event.notification);
