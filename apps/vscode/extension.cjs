@@ -112,13 +112,18 @@ function activate(context) {
             ? demo.watch(r, signal, emit, createSessionStore)
             : observe(
                 { command, agent: r.agent },
-                { kind: 'watch', sessionId: r.session.sessionId, cwd: r.session.cwd },
+                { kind: 'watch', activity: true, sessionId: r.session.sessionId, cwd: r.session.cwd },
                 signal,
                 emit,
               ),
         createSessionStore,
         async (adapter, id) =>
           (await catalog()).find((r) => r.agent === adapter && r.session.sessionId === id),
+        async (row, text, signal) => {
+          if (demo) return demo.submit(row, text);
+          const { sendPrompt } = await load('gorynych/prompt.js');
+          return sendPrompt({ command, agent: row.agent }, row.session, text, signal);
+        },
       );
     }
     return show(row, column, restored);

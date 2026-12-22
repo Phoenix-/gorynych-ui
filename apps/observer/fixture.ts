@@ -32,7 +32,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       send(
         reply({
           protocolVersion: 1,
-          agentCapabilities: { loadSession: true, sessionCapabilities: { list: {} } },
+          agentCapabilities: {
+            loadSession: true,
+            sessionCapabilities: { list: {} },
+            _meta: { 'gorynych/sessionState': 1 },
+          },
           _meta: {
             'gorynych/serviceId': 'example',
             'gorynych/agents': [{ name: 'alpha' }, { name: 'beta' }],
@@ -53,7 +57,48 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(request.params.cwd, cwd);
       assert.equal(request.params.sessionId, id);
       assert.deepEqual(request.params.mcpServers, []);
-      if (agent === 'recovered') {
+      if (agent === 'activity') {
+        const activity = (state: string, revision: number) => ({
+          jsonrpc: '2.0',
+          method: '_gorynych/session_state',
+          params: { sessionId: id, state, epoch: 'one', revision },
+        });
+        send(
+          activity('running', 2),
+          reply({
+            _meta: {
+              'gorynych/sessionState': { state: 'idle', epoch: 'one', revision: 1 },
+              'gorynych/interactivity': 'full',
+            },
+          }),
+          activity('idle', 3),
+        );
+      } else if (agent === 'activitychanges') {
+        const activity = (epoch: string, revision: number, state: string) => ({
+          jsonrpc: '2.0',
+          method: '_gorynych/session_state',
+          params: { sessionId: id, state, epoch, revision },
+        });
+        send(
+          reply({
+            _meta: {
+              'gorynych/sessionState': { state: 'idle', epoch: 'one', revision: 1 },
+              'gorynych/interactivity': 'full',
+            },
+          }),
+        );
+        send(activity('two', 1, 'requires_action'), activity('one', 20, 'idle'), {
+          jsonrpc: '2.0',
+          method: 'session/update',
+          params: {
+            sessionId: id,
+            update: {
+              sessionUpdate: 'session_info_update',
+              _meta: { 'gorynych/interactivity': 'read-only' },
+            },
+          },
+        });
+      } else if (agent === 'recovered') {
         send(text('history'), text('live'), text('live'), reply({}), text('after'));
       } else {
         send(text('history'), text('ignore', 'other-session'), reply({}), text('live'), text('live'));

@@ -9,6 +9,12 @@ const rows = ['Plan the release', 'Review changes', 'Check dependencies'].map((t
     _meta: i ? { 'gorynych/parentSessionId': String(i - 1) } : {},
   },
 }));
+const sessions = new Map();
+async function submit(row, value) {
+  const emit = sessions.get(row.session.sessionId);
+  if (!emit) throw Error('Demo session is gone');
+  emit(value);
+}
 async function watch(row, signal, emit, createStore) {
   const store = createStore();
   const { sessionId, title } = row.session;
@@ -33,6 +39,14 @@ async function watch(row, signal, emit, createStore) {
   });
   emit({ type: 'snapshot', state: store.get(sessionId) });
   const send = (notification) => emit({ type: 'update', notification });
+  const activity = (state) => emit({ type: 'activity', state, readOnly: false });
+  activity('idle');
+  sessions.set(sessionId, (value) => {
+    activity('running');
+    send(text('user_message_chunk', value));
+    send(text('agent_message_chunk', 'Demo reply · ' + title));
+    activity('idle');
+  });
   const timer = setTimeout(() => {
     send({
       sessionId,
@@ -56,7 +70,8 @@ async function watch(row, signal, emit, createStore) {
     send(text('agent_message_chunk', '\n\nCheck ' + ++i + ' complete.'));
   }, 4000);
   await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+  sessions.delete(sessionId);
   clearTimeout(timer);
   clearInterval(tick);
 }
-module.exports = { rows, watch };
+module.exports = { rows, watch, submit };

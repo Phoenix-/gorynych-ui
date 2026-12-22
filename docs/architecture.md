@@ -36,6 +36,22 @@ to the correct session even when requests overlap. Scope identities by endpoint
 and agent where required. Preserve scroll position while reading earlier messages.
 On reconnect, verify continuity and show uncertainty if the client cannot establish it.
 
+## Sending a text prompt
+
+The editor keeps its observer attached throughout the turn. Gorynych echoes a
+user message to other clients of the session. A second scoped connection sends
+one prompt after a successful ACP v1 `session/resume`. The observer therefore
+receives the authoritative journal entry exactly as it would for a message from
+Zed. No optimistic user block is inserted. Both connections opt out of requests.
+This relies on Gorynych's current session state and interactivity metadata.
+
+The host routes by the selected panel, checks its activity and issues a single-use
+submission ticket. Changing sessions cannot redirect an in-flight message. Host
+acceptance clears the submitted draft and lets the user type the next one.
+Only a successful prompt response releases the retained message automatically.
+Disconnect after dispatch leaves an uncertain result for manual reconciliation.
+An idle snapshot is not a lock against another client racing to send.
+
 ## Foundation decisions
 
 The [import rehearsal](../research/import/README.md) established a working source

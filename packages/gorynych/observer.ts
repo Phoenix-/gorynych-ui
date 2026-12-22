@@ -11,7 +11,7 @@ export interface Bridge {
 
 export type Request =
   | { kind: 'list'; all: boolean; cwd?: string }
-  | { kind: 'show' | 'watch'; sessionId: string; cwd?: string };
+  | { kind: 'show' | 'watch'; sessionId: string; cwd?: string; activity?: boolean };
 
 type Emit = (event: Record<string, unknown>) => void;
 
@@ -20,6 +20,7 @@ async function connect<T>(
   signal: AbortSignal,
   onUpdate: (event: SessionNotification) => void,
   run: (api: ObserverClient) => Promise<T>,
+  notifications?: Record<string, (params: unknown) => void>,
 ) {
   const { agent, command, args = [] } = bridge;
   if (!/^[a-zA-Z0-9_-]+$/.test(agent)) throw new Error('Invalid agent name');
@@ -33,6 +34,7 @@ async function connect<T>(
       {
         signal,
         onUpdate,
+        notifications,
         meta: { 'gorynych/requests': false },
       },
       run,
@@ -90,19 +92,88 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
   const store = createSessionStore();
   const { sessionId } = request;
   let live = false;
+  const activityEnabled = request.kind === 'watch' && request.activity === true;
+  let state: 'running' | 'idle' | 'requires_action' | 'unknown' = 'unknown';
+  let readOnly = true;
+  let epoch: string | undefined;
+  let revision = -1;
+  const retired = new Set<string>();
+  let infoChanged = false;
+  let supported: boolean | undefined;
+  const publish = () => {
+    if (live && activityEnabled) emit({ type: 'activity', state, readOnly });
+  };
+  const interactivity = (meta: unknown) => {
+    if (!meta || typeof meta !== 'object') return true;
+    return (meta as Record<string, unknown>)['gorynych/interactivity'] !== 'full';
+  };
+  const applyState = (value: unknown, fromLoad: boolean) => {
+    if (supported === false) return;
+    if (!value || typeof value !== 'object') {
+      state = 'unknown';
+      publish();
+      return;
+    }
+    const v = value as Record<string, unknown>;
+    if (
+      typeof v.epoch !== 'string' ||
+      !v.epoch ||
+      !Number.isSafeInteger(v.revision) ||
+      (v.revision as number) < 0
+    ) {
+      state = 'unknown';
+      publish();
+      return;
+    }
+    if (retired.has(v.epoch)) return;
+    if (epoch && epoch !== v.epoch) {
+      if (fromLoad) return;
+      retired.add(epoch);
+      revision = -1;
+    }
+    if (epoch === v.epoch && (v.revision as number) <= revision) return;
+    epoch = v.epoch;
+    revision = v.revision as number;
+    state =
+      v.state === 'idle'
+        ? 'idle'
+        : v.state === 'running' || v.state === 'requires_action'
+          ? v.state
+          : 'unknown';
+    publish();
+  };
   await connect(
     bridge,
     signal,
     (notification) => {
       if (notification.sessionId !== sessionId) return;
+      const update = notification.update as { sessionUpdate?: string; _meta?: Record<string, unknown> };
+      if (
+        activityEnabled &&
+        update.sessionUpdate === 'session_info_update' &&
+        update._meta &&
+        'gorynych/interactivity' in update._meta
+      ) {
+        infoChanged = true;
+        readOnly = interactivity(update._meta);
+        publish();
+      }
       if (live) emit({ type: 'update', agent: bridge.agent, notification });
       else store.apply(notification);
     },
     async (api) => {
+      supported = api.init.agentCapabilities?._meta?.['gorynych/sessionState'] === 1;
       const cwd = request.cwd ?? (await api.list()).find((item) => item.sessionId === sessionId)?.cwd;
       if (!cwd)
         throw new Error('Session missing from this agent catalog. Check the agent and session ID.');
       const result = await api.load(sessionId, cwd);
+      if (activityEnabled) {
+        if (!infoChanged) readOnly = interactivity(result._meta);
+        if (supported) {
+          if (result._meta?.['gorynych/sessionState'] !== undefined || epoch === undefined)
+            applyState(result._meta?.['gorynych/sessionState'], true);
+        } else state = 'unknown';
+      }
       emit({
         type: 'snapshot',
         agent: bridge.agent,
@@ -112,9 +183,22 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
       });
       if (request.kind === 'watch') {
         live = true;
+        publish();
         // withClient ends the callback race on disconnect. Never synthesize continuity.
         await new Promise<never>(() => {});
       }
     },
+    activityEnabled
+      ? {
+          '_gorynych/session_state': (value) => {
+            if (
+              value &&
+              typeof value === 'object' &&
+              (value as Record<string, unknown>).sessionId === sessionId
+            )
+              applyState(value, false);
+          },
+        }
+      : undefined,
   );
 }

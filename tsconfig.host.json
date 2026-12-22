@@ -6,5 +6,9 @@
     "outDir": "dist/client",
     "rootDir": "packages"
   },
-  "include": ["packages/gorynych/observer.ts", "packages/session-state/index.ts"]
+  "include": [
+    "packages/gorynych/observer.ts",
+    "packages/gorynych/prompt.ts",
+    "packages/session-state/index.ts"
+  ]
 }

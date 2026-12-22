@@ -10,7 +10,8 @@ The development extension follows live sessions via the local Gorynych bridge.
 The [headless observer](apps/observer/README.md) also works independently.
 For offline testing, the browser playground and extension demo use synthetic
 conversations rendered by [Acpira](https://github.com/hotic/acpira).
-Sending prompts is out of scope here.
+Send text to an existing idle session from its editor. Keep Zed or another
+interactive client attached for permissions and questions.
 
 Use Git, Node.js 26 with npm and a Windows shell. From the repository root run
 
