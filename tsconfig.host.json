@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rewriteRelativeImportExtensions": true,
+    "outDir": "dist/client",
+    "rootDir": "packages"
+  },
+  "include": ["packages/gorynych/observer.ts", "packages/session-state/index.ts"]
+}

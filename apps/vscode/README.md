@@ -1,43 +1,54 @@
-# VS Code fixture transcript (development only)
+# Gorynych for VS Code (development)
 
-From the repository root, prepare dependencies and build the webview:
-
-```powershell
-npm run bootstrap
-npm run build
-node --test "apps/vscode/*.test.cjs"
-```
-
-Bootstrap requires Git and registry access on first use; see the root README for
-prerequisites. The extension reads `dist/webview/index.html` and its relative
-`./assets/` build outputs. Rebuild and reload the development window after changes.
-No external service, agent or credential is needed.
-
-Launch a separate VS Code development window from the repository root with a
-new isolated profile and extension directory. The explicit flag is honored only
-in extension development mode and opens two independent editor panels:
+Use VS Code 1.100 or newer. From the repository root run `npm run bootstrap`
+once, then `npm run build` after source changes. The extension loads the
+compiled Node client from `dist/client` and the Acpira webview from
+`dist/webview`. Use a separate extension development window for testing.
 
 ```powershell
-$workspace = (Get-Location).Path
 $profile = Join-Path $env:TEMP ("gorynych-ui-qa-" + [guid]::NewGuid())
-$env:GORYNYCH_UI_TWO_PANELS = '1'
-try {
-    code --new-window --user-data-dir (Join-Path $profile 'user-data') `
-        --extensions-dir (Join-Path $profile 'extensions') `
-        --extensionDevelopmentPath (Join-Path $workspace 'apps/vscode')
-} finally {
-    Remove-Item Env:GORYNYCH_UI_TWO_PANELS -ErrorAction SilentlyContinue
-}
+code --new-window --user-data-dir (Join-Path $profile 'user-data') `
+    --extensions-dir (Join-Path $profile 'extensions') `
+    --extensionDevelopmentPath (Join-Path $PWD 'apps/vscode')
 ```
 
-Omit the flag to launch without automatic panels. Use **Gorynych: Open Fixture
-Transcript** from the Command Palette for additional panels; close, split or
-move them using native editor controls. The extension has no connection or
-message bridge. Each panel hosts its own webview. A strict CSP permits local
-build resources and blob workers, blocks network connections and forbids forms
-and base URLs. File handling and application behavior are those of the fixture
-playground, not live session management. The temporary profile is left in place
-for inspection; remove it only when no longer needed.
+Open **Gorynych** in the Activity Bar. The Sessions view groups sessions by
+project and resolves parents across all offered adapters after pagination.
+Use the refresh action to discover new sessions. Select a row to open its
+transcript, or to reveal the same editor in its existing group. Use VS Code's
+**Move Editor into Next Group** to follow two different sessions side by side.
+
+The local extension uses the Windows per-user Gorynych installation or
+`Gorynych.Service` on PATH. Set `gorynychUi.servicePath` to an absolute path
+to a trusted executable and `gorynychUi.agent` to an offered adapter if
+`codex-acp` is unavailable. Reload the development window after configuration
+changes. Both settings are application-scoped. No workspace executable is required.
+
+Each editor uses an [observer](../observer/README.md) with interactive requests
+disabled. Opening a session may start its host. The extension never sends a
+prompt or a cancel. The stdio bridge owns service reconnection. If the bridge
+exits, the tab retains the last transcript with a warning. Close and reopen for
+a fresh replay. Simultaneous use with an interactive Zed client is still under
+test. Do not rely on this preview for approval routing or durable tab restore.
+
+## Offline QA
+
+Set `$env:GORYNYCH_UI_DEMO = '1'` before the launch above to use a synthetic
+three-level tree and two streaming tabs in development mode. No service is
+contacted. Set `$env:GORYNYCH_UI_SMOKE = '1'` as well for a DOM test that
+scrolls the first transcript back and checks the second follows its tail.
+After the second update, inspect both records in the isolated profile.
+
+```powershell
+Get-ChildItem $profile -Recurse -Filter demo.jsonl | Get-Content
+Remove-Item Env:GORYNYCH_UI_DEMO, Env:GORYNYCH_UI_SMOKE -ErrorAction SilentlyContinue
+```
+
+Both records should have `passed: true`, distinct session markers, Markdown
+and an edit target. Only synthetic measurements are recorded. The smoke check
+does not inspect pixels. Use **Gorynych: Open Fixture Transcript** for the
+static playground. The separate `GORYNYCH_UI_TWO_PANELS=1` development flag
+opens two static fixtures. Webviews cannot connect to the network.
 
 ## Provenance
 

@@ -7,12 +7,57 @@ import { ShellLayerContext } from '@acpira-ui/ui/Popover';
 
 registerCssProperties();
 
-export function ThreadPreview({ turns }: { turns: Turn[] }) {
+export function ThreadPreview({
+  turns,
+  agent,
+  status,
+  failure,
+}: {
+  turns: Turn[];
+  agent?: string;
+  status?: string;
+  failure?: string;
+}) {
   const shell = useRef<HTMLDivElement>(null);
-  return <div ref={shell} className="acp-shell playground" data-theme="dark" {...appearanceDataAttrs(BASE_APPEARANCE)}>
-    <ShellLayerContext.Provider value={shell}>
-      <header><strong>Thread playground</strong><span>Synthetic fixture · offline</span></header>
-      <Thread turns={turns} running={false} wide={false} replayKey={0} agents={[]} agentId="fixture" onPermission={() => {}} />
-    </ShellLayerContext.Provider>
-  </div>;
+  return (
+    <div
+      ref={shell}
+      className="acp-shell playground"
+      data-theme="dark"
+      {...appearanceDataAttrs(BASE_APPEARANCE)}
+    >
+      <ShellLayerContext.Provider value={shell}>
+        <header>
+          <strong>{agent || 'Thread playground'}</strong>
+          <span
+            role="status"
+            style={
+              failure ? { color: 'var(--vscode-errorForeground)', overflowWrap: 'anywhere' } : undefined
+            }
+          >
+            {failure ? 'Disconnected · ' + failure : status || 'Synthetic fixture · offline'}
+          </span>
+        </header>
+        {agent && !turns.length ? (
+          <div style={{ padding: 24, opacity: 0.75 }}>
+            {failure
+              ? 'Close and reopen the tab to retry.'
+              : status === 'Following'
+                ? 'No messages yet.'
+                : 'Loading session history…'}
+          </div>
+        ) : (
+          <Thread
+            turns={turns}
+            running={false}
+            wide={false}
+            replayKey={0}
+            agents={[]}
+            agentId={agent || 'fixture'}
+            onPermission={() => {}}
+          />
+        )}
+      </ShellLayerContext.Provider>
+    </div>
+  );
 }
