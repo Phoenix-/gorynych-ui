@@ -6,20 +6,30 @@ const vscode = require('vscode');
 const { webviewHtml } = require('./html.cjs');
 
 function activate(context) {
-  // The extension lives in apps/vscode; the workspace build lives at dist/webview.
-  const dist = vscode.Uri.file(path.resolve(context.extensionPath, '..', '..', 'dist', 'webview'));
+  // The VSIX mirrors the repository layout under its installation root.
+  const base =
+    context.extension.packageJSON.main === './apps/vscode/extension.cjs'
+      ? context.extensionPath
+      : path.resolve(context.extensionPath, '../..');
+  const dist = vscode.Uri.file(path.resolve(base, 'dist', 'webview'));
 
-  function create(title, column = vscode.ViewColumn.Active) {
-    const panel = vscode.window.createWebviewPanel(
-      title ? 'gorynychUi.session' : 'gorynychUi.fixture',
-      title || 'Gorynych: Fixture Transcript',
-      column,
-      {
-        enableScripts: true,
-        retainContextWhenHidden: true,
-        localResourceRoots: [dist],
-      },
-    );
+  function create(title, column = vscode.ViewColumn.Active, restored) {
+    const panel =
+      restored ??
+      vscode.window.createWebviewPanel(
+        title ? 'gorynychUi.session' : 'gorynychUi.fixture',
+        title || 'Gorynych: Fixture Transcript',
+        column,
+        {
+          enableScripts: true,
+          retainContextWhenHidden: true,
+          localResourceRoots: [dist],
+        },
+      );
+    if (restored) {
+      panel.title = title;
+      panel.webview.options = { enableScripts: true, localResourceRoots: [dist] };
+    }
     try {
       const html = fs.readFileSync(path.join(dist.fsPath, 'index.html'), 'utf8');
       const page = webviewHtml(html, panel.webview.cspSource, (relative) =>
@@ -56,7 +66,7 @@ function activate(context) {
   const { registerSidebar } = require('./sidebar.cjs');
   const { editors } = require('./editors.cjs');
   const { pathToFileURL } = require('node:url');
-  const root = path.resolve(context.extensionPath, '../../dist/client');
+  const root = path.resolve(base, 'dist/client');
   const load = (name) => import(pathToFileURL(path.join(root, name)).href);
   const config = vscode.workspace.getConfiguration('gorynychUi');
   const installed =
@@ -88,7 +98,7 @@ function activate(context) {
     );
     return rows;
   }
-  async function select(row, column) {
+  async function select(row, column, restored) {
     if (!show) {
       const [{ observe }, { createSessionStore }] = await Promise.all([
         load('gorynych/observer.js'),
@@ -109,8 +119,53 @@ function activate(context) {
         createSessionStore,
       );
     }
-    return show(row, column);
+    return show(row, column, restored);
   }
+  let listing;
+  function catalog() {
+    return (listing ??= list(new AbortController().signal).finally(() => {
+      listing = undefined;
+    }));
+  }
+  context.subscriptions.push(
+    vscode.commands.registerCommand('gorynychUi.follow', async () => {
+      const picked = await vscode.window.showQuickPick(
+        catalog().then((rows) =>
+          rows.map((row) => ({
+            label: row.session.title || row.session.sessionId,
+            description: row.agent,
+            detail: row.session.sessionId + ' · ' + row.session.cwd,
+            row,
+          })),
+        ),
+        {
+          placeHolder: 'Filter by title, agent, session ID or directory',
+          matchOnDescription: true,
+          matchOnDetail: true,
+        },
+      );
+      if (picked) await select(picked.row);
+    }),
+    vscode.commands.registerCommand('gorynychUi.reconnect', () => show?.reconnect()),
+    vscode.window.registerWebviewPanelSerializer('gorynychUi.session', {
+      async deserializeWebviewPanel(panel, state) {
+        try {
+          if (typeof state?.agent !== 'string' || typeof state?.sessionId !== 'string')
+            throw Error('Missing session identity');
+          const row = (await catalog()).find(
+            (r) => r.agent === state.agent && r.session.sessionId === state.sessionId,
+          );
+          if (!row) throw Error('Session is no longer listed');
+          await select(row, panel.viewColumn, panel);
+        } catch (error) {
+          panel.dispose();
+          void vscode.window.showWarningMessage(
+            'Gorynych could not restore a session. ' + String(error.message || error),
+          );
+        }
+      },
+    }),
+  );
   registerSidebar(vscode, context, list, (row) => select(row));
   if (demo) {
     void select(demo.rows[0], vscode.ViewColumn.One).then(() =>

@@ -1,7 +1,7 @@
 {
   "name": "gorynych-ui-development",
-  "displayName": "Gorynych UI (Development)",
-  "version": "0.0.1",
+  "displayName": "Gorynych UI (Preview)",
+  "version": "0.1.0",
   "publisher": "gorynych-ui-local",
   "private": true,
   "engines": {
@@ -9,7 +9,8 @@
   },
   "main": "./extension.cjs",
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onWebviewPanel:gorynychUi.session"
   ],
   "contributes": {
     "commands": [
@@ -21,6 +22,14 @@
         "command": "gorynychUi.refresh",
         "title": "Gorynych: Refresh Sessions",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "gorynychUi.follow",
+        "title": "Gorynych: Follow Session"
+      },
+      {
+        "command": "gorynychUi.reconnect",
+        "title": "Gorynych: Reconnect Active Session"
       }
     ],
     "viewsContainers": {
@@ -46,6 +55,12 @@
           "command": "gorynychUi.refresh",
           "when": "view == gorynychUi.sessions",
           "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gorynychUi.reconnect",
+          "when": "activeWebviewPanelId == gorynychUi.session"
         }
       ]
     },
@@ -74,5 +89,6 @@
   },
   "extensionKind": [
     "ui"
-  ]
+  ],
+  "description": "Follow local Gorynych sessions in independent editor tabs."
 }

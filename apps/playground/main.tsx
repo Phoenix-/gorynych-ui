@@ -8,7 +8,7 @@ import { createSessionStore, type SessionSnapshot } from '../../packages/session
 import { project } from '../../packages/ui/project';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 
-declare function acquireVsCodeApi(): { postMessage(data: unknown): void };
+declare function acquireVsCodeApi(): { setState(data: unknown): void; postMessage(data: unknown): void };
 const root = createRoot(document.getElementById('root')!);
 if (!document.querySelector('meta[name="gorynych-session"]')) {
   root.render(<ThreadPreview turns={fixture} />);
@@ -25,6 +25,7 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
   window.addEventListener('message', ({ data }) => {
     if (data?.type === 'state') {
       current = data;
+      api.setState({ agent: current.agent, sessionId: current.sessionId });
       store.reset(current.sessionId);
       if (current.state) store.restore(current.state);
     } else if (data?.type === 'updates' && current) {

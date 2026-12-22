@@ -24,7 +24,8 @@ function run(t, mode, flag, hasBuild = true) {
   const errors = [];
   const subscriptions = [];
   let command;
-  let commandId;
+  let commandId, serializer;
+  const warnings = [];
   const fake = {
     workspace: { getConfiguration: () => ({ get: (_key, value) => value }) },
     Uri: {
@@ -34,6 +35,14 @@ function run(t, mode, flag, hasBuild = true) {
     ViewColumn: { Active: -1, One: 1, Beside: -2 },
     ExtensionMode: { Development: 2, Production: 1 },
     window: {
+      showWarningMessage(text) {
+        warnings.push(text);
+      },
+      registerWebviewPanelSerializer(viewType, value) {
+        assert.equal(viewType, 'gorynychUi.session');
+        serializer = value;
+        return { dispose() {} };
+      },
       createWebviewPanel(type, title, column, options) {
         const panel = {
           type,
@@ -76,8 +85,13 @@ function run(t, mode, flag, hasBuild = true) {
       return request === 'vscode' ? fake : originalLoad.call(this, request, ...rest);
     };
     delete require.cache[require.resolve('./extension.cjs')];
-    require('./extension.cjs').activate({ extensionPath, extensionMode: mode, subscriptions });
-    return { panels, errors, subscriptions, command, commandId, dist };
+    require('./extension.cjs').activate({
+      extension: { packageJSON: { main: './extension.cjs' } },
+      extensionPath,
+      extensionMode: mode,
+      subscriptions,
+    });
+    return { panels, errors, subscriptions, command, commandId, dist, serializer, warnings };
   } finally {
     Module._load = originalLoad;
     if (originalDemo !== undefined) process.env.GORYNYCH_UI_DEMO = originalDemo;
@@ -125,5 +139,77 @@ test('a missing build disposes failed panels and reports actionable errors', (t)
   assert.ok(panels.every((panel) => panel.disposed));
   assert.equal(errors.length, 2);
   assert.match(errors[0], /could not load its webview build/);
-  assert.equal(subscriptions.length, 1);
+  assert.equal(subscriptions.length, 4);
+});
+test('restoring a panel with invalid identity never attempts a connection', async (t) => {
+  const { serializer, warnings, panels } = run(t, 1, undefined);
+  let disposed = false;
+  await serializer.deserializeWebviewPanel(
+    {
+      dispose() {
+        disposed = true;
+      },
+    },
+    { agent: 'test', cwd: '/ignored' },
+  );
+  assert.equal(disposed, true);
+  assert.match(warnings[0], /Missing session identity/);
+  assert.equal(panels.length, 0);
+});
+test('restoration uses a fresh catalog, reuses the panel and ignores saved content', async (t) => {
+  const { serializer, warnings, panels, dist, subscriptions } = run(t, 1, undefined);
+  const client = path.join(dist, '..', 'client');
+  for (const name of ['gorynych', 'session-state'])
+    fs.mkdirSync(path.join(client, name), { recursive: true });
+  fs.writeFileSync(path.join(client, 'package.json'), '{"type":"module"}');
+  fs.writeFileSync(
+    path.join(client, 'session-state', 'index.js'),
+    `
+    export const createSessionStore=()=>({reset(){},get(){return null}});
+  `,
+  );
+  fs.writeFileSync(
+    path.join(client, 'gorynych', 'observer.js'),
+    `
+    export async function observe(bridge,req,signal,emit){
+      if(req.kind==='list') return emit({rows:[{agent:'alpha',session:{sessionId:'s',cwd:'/fresh',title:'Current'}}]});
+      if(req.cwd!=='/fresh'||bridge.agent!=='alpha'||req.kind!=='watch')throw Error('wrong restore');
+      emit({type:'snapshot',state:null});
+      await new Promise(resolve=>signal.addEventListener('abort',resolve,{once:true}));
+    }
+  `,
+  );
+  const messages = [];
+  const restored = {
+    visible: true,
+    viewColumn: 2,
+    onDidDispose(fn) {
+      this.dispose = fn;
+    },
+    onDidChangeViewState() {},
+    webview: {
+      cspSource: 'https://local.example',
+      asWebviewUri: () => 'https://local.example/example.js',
+      onDidReceiveMessage(fn) {
+        this.receive = fn;
+      },
+      postMessage(m) {
+        messages.push(m);
+        return Promise.resolve(true);
+      },
+    },
+  };
+  t.after(() => subscriptions.forEach((s) => s.dispose()));
+  await serializer.deserializeWebviewPanel(restored, {
+    agent: 'alpha',
+    sessionId: 's',
+    cwd: '/stale',
+    blocks: ['ignored'],
+  });
+  assert.deepEqual(warnings, []);
+  assert.equal(panels.length, 0);
+  assert.equal(restored.title, 'Current');
+  restored.webview.receive({ type: 'ready' });
+  assert.equal(messages[0].loaded, true);
+  assert.equal(messages[0].state, null);
 });

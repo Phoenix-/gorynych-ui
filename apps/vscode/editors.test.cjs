@@ -102,6 +102,84 @@ test('replay before ready, tool patch, repeated live chunks and hidden tab recov
   assert.equal(panel.messages.at(-1).state.blocks.length, 4);
   reject(new Error('Bridge lost'));
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(panel.messages.at(-1).failure, 'Bridge lost');
+  assert.match(panel.messages.at(-1).failure, /Bridge lost/);
   assert.equal(panel.messages.at(-1).state.blocks.length, 4);
 });
+test('bridge loss restores a replacement replay and rejects stale events', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { calls, open } = harness(t);
+  const a = open(row('a'), 1);
+  a.active = true;
+  a.receive({ type: 'ready' });
+  const store = createSessionStore();
+  const chunk = {
+    sessionId: 's',
+    update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'same' } },
+  };
+  store.apply(chunk);
+  calls[0].emit({ type: 'snapshot', state: store.get('s') });
+  calls[0].reject(new Error('EOF'));
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(1000);
+  assert.equal(calls.length, 2);
+  store.apply(chunk);
+  calls[1].emit({ type: 'snapshot', state: store.get('s') });
+  calls[0].emit({ type: 'update', notification: chunk });
+  a.receive({ type: 'ready' });
+  assert.equal(a.messages.at(-1).state.blocks.length, 2);
+  assert.equal(a.messages.at(-1).failure, undefined);
+  open.reconnect();
+  assert.equal(calls[1].signal.aborted, true);
+  assert.equal(calls.length, 3);
+  calls[2].emit({ type: 'snapshot', state: null });
+  assert.equal(a.messages.at(-1).state, undefined);
+  a.dispose();
+  t.mock.timers.tick(120000);
+  assert.equal(calls.length, 3);
+});
+test(
+  'real stdio EOF and fresh replay preserve exactly two identical chunks',
+  { timeout: 15000 },
+  async (t) => {
+    const { observe } = await import('../../packages/gorynych/observer.ts');
+    const path = require('node:path');
+    const context = { subscriptions: [] };
+    const done = Promise.withResolvers();
+    let starts = 0;
+    const open = editors(
+      context,
+      mockPanel,
+      (_, signal, emit) =>
+        observe(
+          {
+            command: process.execPath,
+            args: [path.join(__dirname, '../observer/fixture.ts')],
+            agent: ++starts === 1 ? 'disconnect' : 'recovered',
+          },
+          { kind: 'watch', sessionId: 'same-id', cwd: process.cwd() },
+          signal,
+          emit,
+        ),
+      createSessionStore,
+    );
+    t.after(() => context.subscriptions.forEach((s) => s.dispose()));
+    const p = open({ agent: 'test', session: { sessionId: 'same-id' } }, 1);
+    p.webview.postMessage = (m) => {
+      if (m.type === 'updates' && m.updates.some((n) => n.update.content.text === 'after'))
+        done.resolve();
+      p.messages.push(m);
+      return Promise.resolve(true);
+    };
+    p.receive({ type: 'ready' });
+    await done.promise;
+    assert.equal(starts, 2);
+    assert.ok(p.messages.some((m) => m.failure?.includes('Retrying')));
+    p.receive({ type: 'ready' });
+    const restored = p.messages.at(-1);
+    assert.equal(restored.failure, undefined);
+    assert.deepEqual(
+      restored.state.blocks.map((b) => b.update.content.text),
+      ['history', 'live', 'live', 'after'],
+    );
+  },
+);
