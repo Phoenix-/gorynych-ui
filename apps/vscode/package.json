@@ -1,7 +1,7 @@
 {
   "name": "gorynych-ui-development",
   "displayName": "Gorynych UI (Preview)",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "publisher": "gorynych-ui-local",
   "private": true,
   "engines": {
@@ -39,6 +39,21 @@
         "command": "gorynychUi.newSession",
         "title": "Gorynych: New Session",
         "icon": "$(add)"
+      },
+      {
+        "command": "gorynychUi.openBeside",
+        "title": "Open Session to the Side",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "gorynychUi.openParent",
+        "title": "Open Parent Session",
+        "icon": "$(arrow-up)"
+      },
+      {
+        "command": "gorynychUi.revealSession",
+        "title": "Gorynych: Reveal Active Session in Tree",
+        "icon": "$(list-tree)"
       }
     ],
     "viewsContainers": {
@@ -75,6 +90,42 @@
         {
           "command": "gorynychUi.reconnect",
           "when": "activeWebviewPanelId == gorynychUi.session"
+        },
+        {
+          "command": "gorynychUi.openBeside",
+          "when": "false"
+        },
+        {
+          "command": "gorynychUi.openParent",
+          "when": "false"
+        },
+        {
+          "command": "gorynychUi.revealSession",
+          "when": "activeWebviewPanelId == gorynychUi.session"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "gorynychUi.openBeside",
+          "when": "view == gorynychUi.sessions && (viewItem == session || viewItem == childSession)",
+          "group": "inline"
+        },
+        {
+          "command": "gorynychUi.openBeside",
+          "when": "view == gorynychUi.sessions && (viewItem == session || viewItem == childSession)",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gorynychUi.openParent",
+          "when": "view == gorynychUi.sessions && viewItem == childSession",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "gorynychUi.revealSession",
+          "when": "activeWebviewPanelId == gorynychUi.session",
+          "group": "navigation"
         }
       ]
     },

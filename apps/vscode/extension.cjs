@@ -80,7 +80,8 @@ function activate(context) {
     throw new Error('Gorynych requires an absolute service path');
   const agent = config.get('agent', 'codex-acp');
   const demo =
-    context.extensionMode === vscode.ExtensionMode.Development && process.env.GORYNYCH_UI_DEMO === '1'
+    context.extensionMode === vscode.ExtensionMode.Development &&
+    process.env.GORYNYCH_UI_DEMO === '1'
       ? require('./demo.cjs')
       : undefined;
   let show;
@@ -170,7 +171,8 @@ function activate(context) {
         placeHolder: 'Open a saved draft',
         matchOnDescription: true,
       });
-      if (item) await select({ agent: item.adapter, session: { sessionId: item.id }, recover: true });
+      if (item)
+        await select({ agent: item.adapter, session: { sessionId: item.id }, recover: true });
     }),
     vscode.commands.registerCommand('gorynychUi.follow', async () => {
       const picked = await vscode.window.showQuickPick(
@@ -211,7 +213,12 @@ function activate(context) {
       },
     }),
   );
-  const sidebar = registerSidebar(vscode, context, list, (row) => select(row));
+  const sidebar = registerSidebar(vscode, context, list, (row, column) => select(row, column));
+  context.subscriptions.push(
+    vscode.commands.registerCommand('gorynychUi.revealSession', () =>
+      sidebar.reveal(show?.activeRow()),
+    ),
+  );
   require('./new-session.cjs').registerNewSession(
     vscode,
     context,
@@ -249,7 +256,9 @@ function activate(context) {
     );
     void vscode.commands.executeCommand('workbench.view.extension.gorynychUi');
   }
-  context.subscriptions.push(vscode.commands.registerCommand('gorynychUi.openFixture', () => open()));
+  context.subscriptions.push(
+    vscode.commands.registerCommand('gorynychUi.openFixture', () => open()),
+  );
   if (
     context.extensionMode === vscode.ExtensionMode.Development &&
     process.env.GORYNYCH_UI_TWO_PANELS === '1'
