@@ -1,8 +1,18 @@
 'use strict';
 
 // One subscription per editor. Only the extension host owns the bridge.
-function editors(context, createPanel, watch, createStore, resolveSession, submit) {
-  const outgoing = require('./outbox.cjs').outbox(submit);
+function editors(
+  context,
+  createPanel,
+  watch,
+  createStore,
+  resolveSession,
+  submit,
+  configure,
+  endpoint = 'local',
+  control,
+) {
+  const outgoing = require('./outbox.cjs').outbox(submit, configure);
   const tabs = new Map();
   context.subscriptions.push({
     dispose() {
@@ -10,20 +20,26 @@ function editors(context, createPanel, watch, createStore, resolveSession, submi
       outgoing.dispose();
     },
   });
-  function open(row, column, restored) {
+  function open(row, column, restored, handoff) {
     const { agent, session } = row;
     const id = session.sessionId;
     const key = JSON.stringify([agent, id]);
+    const draftKey = 'composer.v1.' + JSON.stringify([endpoint, agent, id]);
     const existing = tabs.get(key);
     if (existing) {
+      handoff?.reject(new Error('Session already open'));
       restored?.dispose();
       existing.panel.reveal(existing.panel.viewColumn);
       return existing.panel;
     }
 
     const panel = createPanel(session.title || id, column, restored);
-    let source = restored ? undefined : row;
-    let stop;
+    let source = restored || row.recover ? undefined : row;
+    let stop,
+      interactive = !!handoff,
+      steering = false,
+      controlling = false;
+    const inbox = require('./requests.cjs').requests(panel, send);
     let deadline,
       retry,
       attempts = 0;
@@ -55,6 +71,10 @@ function editors(context, createPanel, watch, createStore, resolveSession, submi
         type: 'state',
         agent,
         sessionId: id,
+        interactive,
+        steering,
+        requests: inbox.list(),
+        draft: context.workspaceState?.get(draftKey),
         cwd: source?.session.cwd || '',
         composer: composer.model(),
         loaded,
@@ -63,6 +83,8 @@ function editors(context, createPanel, watch, createStore, resolveSession, submi
       });
     }
     panel.onDidDispose(() => {
+      handoff?.reject(new Error('New session closed before loading'));
+      handoff = undefined;
       tabs.delete(key);
       composer.detach();
       clearTimeout(timer);
@@ -71,6 +93,70 @@ function editors(context, createPanel, watch, createStore, resolveSession, submi
       stop?.abort();
     });
     panel.webview.onDidReceiveMessage((message) => {
+      if (tabs.get(key) !== entry) return;
+      if (message?.type === 'answer') return inbox.answer(message);
+      if (
+        message?.type === 'ownership' &&
+        panel.active &&
+        source &&
+        loaded &&
+        !failure &&
+        typeof message.enabled === 'boolean' &&
+        interactive !== message.enabled
+      ) {
+        if (!interactive && composer.model().readOnly) return;
+        interactive = message.enabled;
+        connect();
+        return;
+      }
+      if (message?.type === 'turn') {
+        const { activity, readOnly } = composer.model();
+        const { action, text, id: token } = message;
+        const reply = (error) => send({ type: 'turnResult', id: token, error });
+        if (
+          !panel.active ||
+          !source ||
+          !loaded ||
+          failure ||
+          !control ||
+          controlling ||
+          activity !== 'running' ||
+          readOnly ||
+          !(
+            action === 'cancel' ||
+            (action === 'steer' && steering && typeof text === 'string' && text.trim())
+          )
+        )
+          return reply('Turn control unavailable');
+        controlling = true;
+        void control(source, action, text, AbortSignal.any([stop.signal, AbortSignal.timeout(60000)]))
+          .then(
+            () => reply(),
+            (error) => reply(String(error?.message || error)),
+          )
+          .finally(() => {
+            controlling = false;
+          });
+        return;
+      }
+      if (message?.type === 'draft' && context.workspaceState && tabs.get(key) === entry) {
+        const draft = message.draft;
+        if (!draft || typeof draft.text !== 'string' || !Array.isArray(draft.drafts)) return;
+        if (JSON.stringify(draft).length > 8 * 1024 * 1024) {
+          send({
+            type: 'draftError',
+            error: 'Draft exceeds 8 MiB. Only the previous version is saved.',
+          });
+          return;
+        }
+        void Promise.resolve(
+          context.workspaceState.update(draftKey, draft.text || draft.drafts.length ? draft : undefined),
+        ).then(
+          () => send({ type: 'draftError', error: '' }),
+          () => send({ type: 'draftError', error: 'Cannot save draft. Copy it before closing.' }),
+        );
+        return;
+      }
       if (message?.type !== 'ready') return composer.receive(message);
       ready = true;
       sync();
@@ -99,6 +185,8 @@ function editors(context, createPanel, watch, createStore, resolveSession, submi
       function failed(error) {
         if (signal.aborted) return;
         clearTimeout(deadline);
+        handoff?.reject(error);
+        handoff = undefined;
         stop.abort();
         composer.update();
         failure = String(error?.message || error);
@@ -120,31 +208,49 @@ function editors(context, createPanel, watch, createStore, resolveSession, submi
             source = resolved;
             panel.title = resolved.session.title || id;
           }
-          await watch(source, signal, (event) => {
-            if (signal.aborted) return;
-            if (event.type === 'activity' && loaded) {
-              composer.update(event);
-              return;
-            }
-            if (event.type === 'snapshot') {
-              clearTimeout(deadline);
-              store.reset(id);
-              if (event.state) store.restore(event.state);
-              loaded = true;
-              attempts = 0;
-              failure = undefined;
-              sync();
-            } else if (event.type === 'update' && event.notification.sessionId === id) {
-              store.apply(event.notification);
-              if (!ready || !panel.visible) return;
-              pending.push(event.notification);
-              timer ??= setTimeout(() => {
-                timer = undefined;
-                if (pending.length && panel.visible) send({ type: 'updates', updates: pending });
-                pending = [];
-              }, 50);
-            }
-          });
+          await watch(
+            source,
+            signal,
+            (event) => {
+              if (signal.aborted) return;
+              if (event.type === 'activity' && loaded) {
+                composer.update(event);
+                return;
+              }
+              if (event.type === 'snapshot') {
+                clearTimeout(deadline);
+                store.reset(id);
+                if (event.state) store.restore(event.state);
+                steering = event.steering === true;
+                composer.options(
+                  event.result?.configOptions ?? source.configOptions ?? [],
+                  event.state?.metadata ?? [],
+                  event.images,
+                );
+                loaded = true;
+                handoff?.resolve();
+                handoff = undefined;
+                attempts = 0;
+                failure = undefined;
+                sync();
+              } else if (event.type === 'update' && event.notification.sessionId === id) {
+                store.apply(event.notification);
+                composer.metadata(event.notification.update);
+                const u = event.notification.update;
+                if (u.sessionUpdate === 'session_info_update' && u.title) panel.title = u.title;
+                if (!ready || !panel.visible) return;
+                pending.push(event.notification);
+                timer ??= setTimeout(() => {
+                  timer = undefined;
+                  if (pending.length && panel.visible) send({ type: 'updates', updates: pending });
+                  pending = [];
+                }, 50);
+              }
+            },
+            interactive
+              ? (method, params, individual) => inbox.ask(signal, method, params, individual)
+              : undefined,
+          );
           throw new Error('Bridge stopped');
         } catch (error) {
           failed(error);

@@ -17,6 +17,7 @@ export async function withClient<T>(
   stream: Stream,
   options: {
     meta?: Record<string, unknown>;
+    registerRequests?: (app: ReturnType<typeof client>) => void;
     onUpdate: (notification: SessionNotification) => void;
     notifications?: Record<string, (params: unknown) => void>;
     signal?: AbortSignal;
@@ -51,6 +52,7 @@ export async function withClient<T>(
       },
     );
   }
+  options.registerRequests?.(app);
   const connection = app.connect(stream);
   const abort = () => connection.close(options.signal?.reason ?? new Error('Aborted'));
   options.signal?.addEventListener('abort', abort, { once: true });
@@ -66,7 +68,7 @@ export async function withClient<T>(
     const init = await request(
       connection.agent.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: {},
+        clientCapabilities: options.registerRequests ? { elicitation: { form: {} } } : {},
         ...(options.meta === undefined ? {} : { _meta: options.meta }),
       }),
     );

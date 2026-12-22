@@ -11,12 +11,13 @@ function bridge(mode: string) {
       let result;
       if (m.method === 'initialize') {
         if (m.params._meta['gorynych/requests'] !== false) process.exit(2);
-        result = {protocolVersion: 1, agentCapabilities: {sessionCapabilities: {resume: {}}, _meta: {'gorynych/sessionState': 1}}};
+        result = {protocolVersion: 1, agentCapabilities: {promptCapabilities:{image:mode==='image'},sessionCapabilities: {resume: {}}, _meta: {'gorynych/sessionState': 1}}};
       } else if (m.method === 'session/resume') {
         if (m.params._meta || m.params.sessionId !== 'session') process.exit(3);
         result = {_meta: {'gorynych/interactivity': mode === 'readonly' ? 'read-only' : 'full', 'gorynych/sessionState': {state: mode === 'busy' ? 'running' : 'idle', epoch: 'e', revision: 1}}};
       } else if (m.method === 'session/prompt') {
         if (m.params.prompt[0].text !== 'hello') process.exit(4);
+        if(mode==='image'&&(m.params.prompt[1]?.type!=='image'||m.params.prompt[1]?.data!=='YWJj'))process.exit(6);
         if (mode === 'disconnect') process.exit(0);
         result = {stopReason: 'end_turn'};
       } else process.exit(5);
@@ -35,6 +36,15 @@ test('rejects busy and read-only sessions before dispatch', async () => {
       sendPrompt(bridge(mode), session, 'hello', new AbortController().signal),
       (e: any) => !e.uncertain,
     );
+});
+test('image blocks require advertised support and valid data', async () => {
+  const send = (mode: string, data: string) =>
+    sendPrompt(bridge(mode), session, 'hello', AbortSignal.timeout(10000), [
+      { mimeType: 'image/png', data },
+    ]);
+  await send('image', 'YWJj');
+  await assert.rejects(send('ok', 'YWJj'), /does not accept/);
+  await assert.rejects(send('image', 'invalid'), /Invalid image/);
 });
 test('disconnect after dispatch is uncertain', async () => {
   await assert.rejects(

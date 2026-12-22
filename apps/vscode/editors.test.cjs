@@ -233,3 +233,65 @@ test('closing a restoring tab suppresses late discovery and further retries', as
   assert.equal(watches, 0);
   assert.equal(panel.title, 'Original');
 });
+test('draft survives closing the original tab, stays scoped and clears on empty', (t) => {
+  const saved = new Map(),
+    context = {
+      subscriptions: [],
+      workspaceState: {
+        get: (k) => saved.get(k),
+        update: (k, v) => (v ? saved.set(k, v) : saved.delete(k)),
+      },
+    };
+  const open = editors(
+    context,
+    mockPanel,
+    (_, signal) => new Promise((resolve) => signal.addEventListener('abort', resolve)),
+    createSessionStore,
+  );
+  t.after(() => context.subscriptions.forEach((s) => s.dispose()));
+  const draft = { text: 'unfinished', drafts: [{ kind: 'image', mimeType: 'image/png', data: 'YWJj' }] };
+  const first = open(row('a'), 1);
+  first.receive({ type: 'draft', draft });
+  first.dispose();
+  const other = open(row('b'), 1);
+  other.receive({ type: 'ready' });
+  assert.equal(other.messages.at(-1).draft, undefined);
+  const again = open(row('a'), 1);
+  again.receive({ type: 'ready' });
+  assert.deepEqual(again.messages.at(-1).draft, draft);
+  first.receive({ type: 'draft', draft: { text: 'late', drafts: [] } });
+  assert.deepEqual([...saved.values()], [draft]);
+  again.receive({ type: 'draft', draft: { text: '', drafts: [] } });
+  assert.equal(saved.size, 0);
+});
+test('new tab handoff waits for load, ownership toggle withdraws requests and passive reconnect stays passive', async (t) => {
+  const context = { subscriptions: [] },
+    calls = [];
+  const open = editors(
+    context,
+    mockPanel,
+    (_, signal, emit, ask) =>
+      new Promise((resolve) => {
+        calls.push({ signal, emit, ask });
+        signal.addEventListener('abort', resolve);
+      }),
+    createSessionStore,
+  );
+  t.after(() => context.subscriptions.forEach((s) => s.dispose()));
+  const handoff = Promise.withResolvers();
+  const panel = open(row('a'), 1, undefined, handoff);
+  panel.active = true;
+  panel.receive({ type: 'ready' });
+  calls[0].emit({ type: 'snapshot' });
+  await handoff.promise;
+  calls[0].emit({ type: 'activity', state: 'idle', readOnly: false });
+  const pending = calls[0].ask('elicitation/create', {}, new AbortController().signal);
+  panel.receive({ type: 'ownership', enabled: false });
+  await assert.rejects(pending);
+  assert.equal(calls[1].ask, undefined);
+  assert.ok(calls[0].signal.aborted);
+  calls[1].emit({ type: 'snapshot' });
+  calls[1].emit({ type: 'activity', state: 'idle', readOnly: true });
+  panel.receive({ type: 'ownership', enabled: true });
+  assert.equal(calls.length, 2);
+});

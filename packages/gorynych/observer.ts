@@ -3,6 +3,8 @@ import { withClient, type ObserverClient } from '../acp-client/index.ts';
 import { openTransport } from '../transport/index.ts';
 import { createSessionStore } from '../session-state/index.ts';
 
+import { interactive } from './interaction.ts';
+type Inquiry = (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>;
 export interface Bridge {
   command: string;
   args?: string[];
@@ -11,7 +13,7 @@ export interface Bridge {
 
 export type Request =
   | { kind: 'list'; all: boolean; cwd?: string }
-  | { kind: 'show' | 'watch'; sessionId: string; cwd?: string; activity?: boolean };
+  | { kind: 'show' | 'watch'; sessionId: string; cwd?: string; activity?: boolean; inquiry?: Inquiry };
 
 type Emit = (event: Record<string, unknown>) => void;
 
@@ -21,6 +23,7 @@ async function connect<T>(
   onUpdate: (event: SessionNotification) => void,
   run: (api: ObserverClient) => Promise<T>,
   notifications?: Record<string, (params: unknown) => void>,
+  owner?: { id: string; inquiry: Inquiry },
 ) {
   const { agent, command, args = [] } = bridge;
   if (!/^[a-zA-Z0-9_-]+$/.test(agent)) throw new Error('Invalid agent name');
@@ -35,7 +38,8 @@ async function connect<T>(
         signal,
         onUpdate,
         notifications,
-        meta: { 'gorynych/requests': false },
+        meta: owner ? {} : { 'gorynych/requests': false },
+        registerRequests: owner ? (app) => interactive(app, owner.id, owner.inquiry) : undefined,
       },
       run,
     );
@@ -54,6 +58,15 @@ function offered(api: ObserverClient) {
     throw new Error('Cannot discover offered agents on this endpoint');
   }
   return new Set<string>(agents.map((a) => a.name));
+}
+
+export async function discoverAgents(bridge: Bridge, signal: AbortSignal) {
+  return connect(
+    bridge,
+    signal,
+    () => {},
+    async (api) => [...offered(api)],
+  );
 }
 
 export async function observe(bridge: Bridge, request: Request, signal: AbortSignal, emit: Emit) {
@@ -179,6 +192,10 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
         agent: bridge.agent,
         sessionId,
         result,
+        steering:
+          (api.init._meta?.steering as { supported?: boolean } | undefined)?.supported === true &&
+          result._meta?.['gorynych/steering'] === true,
+        images: api.init.agentCapabilities?.promptCapabilities?.image === true,
         state: store.get(sessionId) ?? null,
       });
       if (request.kind === 'watch') {
@@ -199,6 +216,9 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
               applyState(value, false);
           },
         }
+      : undefined,
+    request.kind === 'watch' && request.inquiry
+      ? { id: sessionId, inquiry: request.inquiry }
       : undefined,
   );
 }

@@ -9,6 +9,8 @@
   "include": [
     "packages/gorynych/observer.ts",
     "packages/gorynych/prompt.ts",
+    "packages/gorynych/config.ts",
+    "packages/gorynych/turn.ts",
     "packages/session-state/index.ts"
   ]
 }

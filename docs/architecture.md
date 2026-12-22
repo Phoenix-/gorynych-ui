@@ -42,7 +42,7 @@ The editor keeps its observer attached throughout the turn. Gorynych echoes a
 user message to other clients of the session. A second scoped connection sends
 one prompt after a successful ACP v1 `session/resume`. The observer therefore
 receives the authoritative journal entry exactly as it would for a message from
-Zed. No optimistic user block is inserted. Both connections opt out of requests.
+Zed. No optimistic user block is inserted. The sender always opts out of requests.
 This relies on Gorynych's current session state and interactivity metadata.
 
 The host routes by the selected panel, checks its activity and issues a single-use
@@ -51,6 +51,27 @@ acceptance clears the submitted draft and lets the user type the next one.
 Only a successful prompt response releases the retained message automatically.
 Disconnect after dispatch leaves an uncertain result for manual reconciliation.
 An idle snapshot is not a lock against another client racing to send.
+
+## Interactive editors
+
+Discovery uses the offered agent list from scoped initialization. A successful
+`session/new` keeps the creator attached until the editor finishes `session/load`.
+This protects an empty service draft during handoff. The host refreshes model
+selectors on config updates and revalidates the selected value with a scoped
+resume before changing it. It never lets the webview choose an executable or
+supply an agent or session ID for a write.
+
+Only a new editor or an explicitly enabled follower registers permission and
+form handlers. This watch connection advertises form elicitation. Pending
+requests use ephemeral IDs bound to that panel. Disconnect or withdrawal
+invalidates them. A request never becomes interactive by replaying its transcript.
+Steering requires both capability advertisements and an injected result. No
+refusal falls back to starting a turn. Cancellation is a notification, followed
+by a same-connection resume as a transport barrier.
+
+The Vite adapter wraps Acpira's draft hook without editing imported sources.
+VS Code workspace state holds unsent drafts independently of session history.
+Queue intent exists only inside the live webview. See the [extension guide](../apps/vscode/README.md).
 
 ## Foundation decisions
 

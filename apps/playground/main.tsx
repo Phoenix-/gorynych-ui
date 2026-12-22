@@ -1,3 +1,5 @@
+import { Interaction, type InteractionProps } from '../../packages/ui/Interaction';
+import { clearIfUnchanged, draftText, bindDraft } from './draft-adapter';
 import { smoke } from './smoke';
 import { createRoot } from 'react-dom/client';
 import { ThreadPreview } from '../../packages/ui/ThreadPreview';
@@ -10,14 +12,26 @@ import { project } from '../../packages/ui/project';
 import type { SessionNotification } from '@agentclientprotocol/sdk';
 
 type ComposerState = {
+  images: boolean;
+  configOptions: unknown[];
+  commands: { name: string; description: string; input?: { hint: string } | null }[];
   activity: string;
   readOnly: boolean;
   pending: boolean;
   blocked?: string;
   ticket?: string;
-  recovery?: { id: string; text: string; error: string; uncertain: boolean };
+  recovery?: {
+    attachments: { data: string; mimeType: string; name: string }[];
+    id: string;
+    text: string;
+    error: string;
+    uncertain: boolean;
+  };
 };
 type ViewState = {
+  interactive: boolean;
+  steering: boolean;
+  requests: InteractionProps['request'][];
   sessionId: string;
   agent: string;
   cwd: string;
@@ -36,19 +50,73 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
   const api = acquireVsCodeApi();
   const store = createSessionStore();
   let current: ViewState;
+  let queued: string | undefined,
+    turn: { id: string; text: string } | undefined,
+    notice = '';
+  function act(action: 'queue' | 'steer' | 'cancel') {
+    notice = '';
+    try {
+      if (action === 'queue' && queued) queued = undefined;
+      else {
+        const text = action === 'cancel' ? '' : draftText();
+        if (action === 'queue') queued = text;
+        else {
+          queued = undefined;
+          turn = { id: crypto.randomUUID(), text };
+          api.postMessage({ type: 'turn', action, ...turn });
+        }
+      }
+    } catch (error) {
+      notice = String(error);
+    }
+    render();
+  }
+  function dequeue() {
+    if (!queued) return;
+    const text = queued;
+    try {
+      if (
+        current.failure ||
+        current.composer.readOnly ||
+        current.composer.recovery ||
+        draftText() !== text
+      )
+        throw Error('Queue cleared. Check your draft.');
+      if (!current.composer.ticket || !document.hasFocus()) return;
+      queued = undefined;
+      void request({ type: 'submit', text }).then(
+        () => clearIfUnchanged(text),
+        (error) => {
+          notice = String(error);
+          render();
+        },
+      );
+    } catch (error) {
+      queued = undefined;
+      notice = String(error);
+    }
+  }
+  window.addEventListener('focus', () => {
+    if (current) {
+      dequeue();
+      render();
+    }
+  });
+
   let turns: ReturnType<typeof project> = [];
   let waiting: { id: string; resolve: () => void; reject: (reason: Error) => void } | undefined;
-  function submit(text: string): Promise<void> {
+  function request(payload: Record<string, unknown>): Promise<void> {
     const { ticket, blocked } = current.composer;
     if (!ticket || blocked || waiting || current.failure || !current.loaded)
       return Promise.reject(new Error(blocked || 'Cannot send right now.'));
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       waiting = { id, resolve, reject };
-      api.postMessage({ type: 'submit', text, id, ticket });
+      api.postMessage({ ...payload, id, ticket });
     });
   }
   function render() {
+    dequeue();
     const { agent, sessionId, cwd, loaded, failure, composer } = current;
     const { activity, readOnly, pending, blocked, recovery } = composer;
     const running = activity === 'running';
@@ -75,6 +143,57 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
         status={status}
         composer={
           <footer className="session-input">
+            <div role="alert" id="draft-warning" />
+            {current.requests.map((item) => (
+              <Interaction
+                key={item.id}
+                request={item}
+                answer={(result) => api.postMessage({ type: 'answer', id: item.id, result })}
+              />
+            ))}
+            {loaded && !failure && (!readOnly || current.interactive) && (
+              <div className="turn-controls">
+                <button
+                  type="button"
+                  aria-pressed={current.interactive}
+                  title="Toggle whether this tab receives approval requests and questions. Reconnects the tab."
+                  onClick={() => api.postMessage({ type: 'ownership', enabled: !current.interactive })}
+                >
+                  {current.interactive ? 'Requests on' : 'Requests off'}
+                </button>
+                {running && !readOnly && (
+                  <>
+                    <button disabled={!!turn} onClick={() => act('cancel')}>
+                      Stop turn
+                    </button>
+                    {current.steering && (
+                      <button disabled={!!turn} onClick={() => act('steer')}>
+                        Steer with draft
+                      </button>
+                    )}
+                  </>
+                )}
+                {(running || queued) && !readOnly && (
+                  <button disabled={!!turn} onClick={() => act('queue')}>
+                    {queued ? 'Unqueue' : 'Queue draft'}
+                  </button>
+                )}
+                {queued && <span>Queued for idle while focused · editing cancels</span>}
+                {notice && (
+                  <span role="alert">
+                    {notice}{' '}
+                    <button
+                      onClick={() => {
+                        notice = '';
+                        render();
+                      }}
+                    >
+                      Dismiss
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
             {recovery && (
               <div role="alert" className="recovery">
                 <strong>
@@ -83,6 +202,14 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
                     : 'Message not sent'}
                 </strong>
                 <div>{recovery.error}</div>
+                {recovery.attachments.map((a, i) => (
+                  <img
+                    key={i}
+                    alt={a.name}
+                    style={{ maxWidth: '160px', maxHeight: '100px' }}
+                    src={'data:' + a.mimeType + ';base64,' + a.data}
+                  />
+                ))}
                 <textarea
                   readOnly
                   aria-label="Previous message"
@@ -102,7 +229,11 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
               sessionId={sessionId}
               cwd={cwd}
               blocked={failure ? 'Disconnected' : blocked}
-              send={submit}
+              configOptions={composer.configOptions}
+              commands={composer.commands}
+              setOption={(configId, value) => request({ type: 'configure', configId, value })}
+              images={composer.images}
+              send={(text, attachments = []) => request({ type: 'submit', text, attachments })}
             />
           </footer>
         }
@@ -110,6 +241,23 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
     );
   }
   window.addEventListener('message', ({ data }) => {
+    if (data?.type === 'requests' && current) {
+      current.requests = data.requests;
+      render();
+      return;
+    }
+    if (data?.type === 'turnResult' && turn?.id === data.id && turn) {
+      if (data.error) notice = data.error;
+      else if (turn.text) clearIfUnchanged(turn.text);
+      else notice = 'Stop requested';
+      turn = undefined;
+      render();
+      return;
+    }
+    if (data?.type === 'draftError') {
+      document.getElementById('draft-warning')!.textContent = data.error;
+      return;
+    }
     if (data?.type === 'receipt') {
       if (waiting && data.id === waiting.id) {
         const { reject, resolve } = waiting;
@@ -125,6 +273,14 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
       return;
     }
     if (data?.type === 'state') {
+      if (!current)
+        bindDraft(JSON.stringify([data.agent, data.sessionId]), data.draft, (draft) => {
+          api.postMessage({ type: 'draft', draft });
+          if (queued && (draft.text !== queued || draft.drafts.length)) {
+            queued = undefined;
+            render();
+          }
+        });
       current = data;
       api.setState?.({ agent: current.agent, sessionId: current.sessionId });
       store.reset(current.sessionId);
@@ -139,5 +295,5 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
   });
   api.postMessage({ type: 'ready' });
   if (document.querySelector('meta[name="gorynych-smoke"]'))
-    smoke((data) => api.postMessage({ type: 'smoke', data }));
+    smoke(draftText, (data) => api.postMessage({ type: 'smoke', data }));
 }

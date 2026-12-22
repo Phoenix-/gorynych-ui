@@ -1,7 +1,7 @@
-import { useEffect, useState, type ClipboardEvent, type DragEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { Composer } from '@acpira-ui/chat/Composer';
+import { composerControls } from './composerControls';
 
-const controls = { modes: [], options: [] };
 const noAction = () => {};
 const noFiles = async () => [];
 
@@ -10,67 +10,89 @@ export interface SessionComposerProps {
   agent: string;
   cwd: string;
   blocked?: string;
-  send: (text: string) => Promise<void>;
+  configOptions?: unknown[];
+  setOption?: (configId: string, value: string) => Promise<void>;
+  commands?: { name: string; description: string; input?: { hint: string } | null }[];
+  images?: boolean;
+  send: (
+    text: string,
+    attachments?: { name: string; mimeType: string; data: string }[],
+  ) => Promise<void>;
 }
 
 // Render inside the shell's ShellLayerContext and appearance provider.
-export function SessionComposer({ sessionId, agent, cwd, blocked, send }: SessionComposerProps) {
+export function SessionComposer({
+  sessionId,
+  agent,
+  cwd,
+  blocked,
+  send,
+  configOptions = [],
+  setOption,
+  commands = [],
+  images = false,
+}: SessionComposerProps) {
   const [notice, setNotice] = useState('');
   useEffect(() => {
     setNotice('');
   }, [blocked]);
   const key = JSON.stringify([agent, sessionId]);
-  const rejectAttachments =
-    'Attachments are not supported. The original files remain available at their source.';
-
-  const onPaste = (event: ClipboardEvent<HTMLDivElement>) => {
-    const data = event.clipboardData;
-    if (
-      data.files.length ||
-      Array.from(data.items).some((item) => item.kind === 'file') ||
-      /<img\b/i.test(data.getData('text/html'))
-    ) {
-      // Leave plain text to the upstream textarea; files are not consumed.
-      setNotice(rejectAttachments);
-    }
-  };
-  const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (Array.from(event.dataTransfer.types).some((type) => type !== 'text/plain'))
-      event.preventDefault();
-  };
-  const onDrop = (event: DragEvent<HTMLDivElement>) => {
-    if (Array.from(event.dataTransfer.types).some((type) => type !== 'text/plain')) {
-      event.preventDefault();
-      event.stopPropagation();
-      setNotice(rejectAttachments);
-    }
-  };
-
   return (
-    <div onPasteCapture={onPaste} onDragOverCapture={onDragOver} onDropCapture={onDrop}>
+    <div>
       {blocked && <style>{'.session-composer-blocked .send-btn { display: none; }'}</style>}
       <div className={blocked ? 'session-composer-blocked' : undefined}>
         <Composer
           running={false}
           theme="dark"
-          controls={controls}
-          controlsLocked
+          controls={composerControls(configOptions)}
+          controlsLocked={!!blocked || !setOption}
+          commands={commands.map(({ input, ...command }) => ({
+            ...command,
+            ...(input ? { input } : {}),
+          }))}
           cwd={cwd}
           draftKey={key}
           resetKey={key}
           sessionId={sessionId}
-          allowAttachments={false}
+          allowAttachments
           onSend={async (text, attachments) => {
             if (blocked) throw new Error(blocked);
-            if (attachments.length) throw new Error(rejectAttachments);
+            const imageAttachments = [];
+            const blocks = [text];
+            for (const a of attachments) {
+              if (a.kind === 'text') blocks.push('Attached text: ' + a.name + '\n' + a.text);
+              else if (a.kind === 'image' && images && /^image\/(png|jpeg|webp|gif)$/.test(a.mimeType))
+                imageAttachments.push({ name: a.name ?? 'image', mimeType: a.mimeType, data: a.data });
+              else
+                throw new Error(
+                  images
+                    ? 'Attach text or PNG, JPEG, GIF or WebP images.'
+                    : 'This agent only accepts text attachments.',
+                );
+            }
+            if (
+              imageAttachments.length > 8 ||
+              imageAttachments.reduce((n, a) => n + a.data.length, 0) > 8 * 1024 * 1024
+            )
+              throw Error('Use up to eight images and 8 MiB of encoded image data.');
             setNotice('');
-            await send(text);
+            await send(
+              blocks.filter(Boolean).join('\n\n'),
+              imageAttachments.length ? imageAttachments : undefined,
+            );
           }}
           onSearchFiles={noFiles}
           onNotice={setNotice}
           onStop={noAction}
           onSetMode={noAction}
-          onSetConfig={noAction}
+          onSetConfig={(id, value) => {
+            if (blocked || !setOption) return;
+            const option = composerControls(configOptions).options.find((o) => o.id === id);
+            if (!option?.options.some((o) => o.id === value)) return;
+            void setOption(id, value).catch((error) =>
+              setNotice(error instanceof Error ? error.message : String(error)),
+            );
+          }}
           onCompact={noAction}
         />
       </div>
