@@ -9,7 +9,8 @@ import type {
 
 export interface ObserverClient {
   init: InitializeResponse;
-  list(cwd?: string): Promise<SessionInfo[]>;
+  list(cwd?: string, meta?: Record<string, unknown>): Promise<SessionInfo[]>;
+  extension<T>(method: `_${string}`, params: Record<string, unknown>): Promise<T>;
   load(sessionId: string, cwd: string): Promise<LoadSessionResponse>;
 }
 
@@ -17,6 +18,7 @@ export async function withClient<T>(
   stream: Stream,
   options: {
     meta?: Record<string, unknown>;
+    capabilityMeta?: Record<string, unknown>;
     registerRequests?: (app: ReturnType<typeof client>) => void;
     onUpdate: (notification: SessionNotification) => void;
     notifications?: Record<string, (params: unknown) => void>;
@@ -68,7 +70,10 @@ export async function withClient<T>(
     const init = await request(
       connection.agent.request('initialize', {
         protocolVersion: PROTOCOL_VERSION,
-        clientCapabilities: options.registerRequests ? { elicitation: { form: {} } } : {},
+        clientCapabilities: {
+          ...(options.registerRequests ? { elicitation: { form: {} } } : {}),
+          ...(options.capabilityMeta ? { _meta: options.capabilityMeta } : {}),
+        },
         ...(options.meta === undefined ? {} : { _meta: options.meta }),
       }),
     );
@@ -91,7 +96,10 @@ export async function withClient<T>(
       throw new Error('Invalid agent capabilities');
     const api: ObserverClient = {
       init,
-      async list(cwd) {
+      extension<T>(method: `_${string}`, params: Record<string, unknown>) {
+        return request(connection.agent.request<T>(method, params));
+      },
+      async list(cwd, meta) {
         if (!init.agentCapabilities?.sessionCapabilities?.list)
           throw new Error('Agent does not support session/list');
         const sessions: SessionInfo[] = [];
@@ -100,6 +108,7 @@ export async function withClient<T>(
         do {
           const page = await request(
             connection.agent.request('session/list', {
+              ...(meta ? { _meta: meta } : {}),
               ...(cwd === undefined ? {} : { cwd }),
               ...(cursor === undefined ? {} : { cursor }),
             }),
@@ -128,7 +137,9 @@ export async function withClient<T>(
       load(sessionId, cwd) {
         if (init.agentCapabilities?.loadSession !== true)
           return Promise.reject(new Error('Agent does not support session/load'));
-        return request(connection.agent.request('session/load', { sessionId, cwd, mcpServers: [] }));
+        return request(
+          connection.agent.request('session/load', { sessionId, cwd, mcpServers: [] }),
+        );
       },
     };
     return await request(Promise.resolve().then(() => run(api)));

@@ -40,19 +40,35 @@ changes. Both settings are application-scoped. No workspace executable is requir
 - Right-click a child and choose **Open Parent Session**. This action appears only for an unambiguous parent in the current tree. Project folders and unresolved or cyclic links do not offer it.
 - Use the tree icon on the session editor or **Gorynych: Reveal Active Session in Tree** to expand the path and select the session, even with the sidebar hidden.
 
+## Archive and shared groups
+
+The tree shows service groups in service order, then projects for ungrouped roots,
+then a collapsed Archive organized by project. Roots within a folder are sorted
+by recent activity. Descendants follow their visible parent. An archived parent
+never hides an active child. Opening an archived session leaves it archived.
+
+- Right-click a root session to move it to an existing or new shared group, or return it to its project.
+- Use the Sessions menu to create an empty group. Right-click a group to rename it.
+- Right-click a session to archive or restore just that session. Archiving asks for confirmation because reports to an archived parent wait for restoration. Running work continues.
+
+Changes use the service catalog shared with other clients. Creating a group and assigning
+the session are separate writes. A failed assignment can leave an empty group.
+Unsupported actions are hidden. Follow Session searches active sessions. Tab restoration
+and Reveal Active Session in Tree include archived ones.
+
 ## Session icons
 
 The native Sessions tree uses the active VS Code product icons and theme colors.
 Hover a row for its activity label. Screen readers also receive the agent and activity.
 
-- A spinner means an open editor is following a running session. A pulse shows work at the last catalog refresh.
+- A spinner means the service reports a running session. A pulse shows work at the last catalog refresh.
 - A bell means input is needed. A disconnected plug marks a failed editor connection.
 - An envelope means an idle editor received new agent text while inactive. Activating that tab clears the mark. History replay does not set it. This local hint lasts for the lifetime of the tab and says nothing about assignment completion or delivery.
 - A circle means idle. A discussion icon means activity is unknown.
 
-Existing editor connections provide live updates. For other rows the catalog refreshes
-when the tree becomes visible or on **Gorynych: Refresh Sessions**. Closing an editor
-discards its live indicator until the next refresh. No session is loaded to decorate a row.
+While visible, the tree follows activity across all advertised agents. Folder summaries
+include running sessions, requests and local unread markers even when collapsed.
+No transcript is loaded for status. Hiding the tree releases its passive connections.
 
 ## Start or continue a conversation
 

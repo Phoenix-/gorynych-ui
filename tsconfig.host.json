@@ -8,6 +8,7 @@
   },
   "include": [
     "packages/gorynych/observer.ts",
+    "packages/gorynych/catalog.ts",
     "packages/gorynych/prompt.ts",
     "packages/gorynych/config.ts",
     "packages/gorynych/turn.ts",

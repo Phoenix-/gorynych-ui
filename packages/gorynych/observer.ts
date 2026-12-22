@@ -12,18 +12,25 @@ export interface Bridge {
 }
 
 export type Request =
-  | { kind: 'list'; all: boolean; cwd?: string }
-  | { kind: 'show' | 'watch'; sessionId: string; cwd?: string; activity?: boolean; inquiry?: Inquiry };
+  | { kind: 'list'; all: boolean; cwd?: string; includeArchived?: boolean }
+  | {
+      kind: 'show' | 'watch';
+      sessionId: string;
+      cwd?: string;
+      activity?: boolean;
+      inquiry?: Inquiry;
+    };
 
 type Emit = (event: Record<string, unknown>) => void;
 
-async function connect<T>(
+export async function connect<T>(
   bridge: Bridge,
   signal: AbortSignal,
   onUpdate: (event: SessionNotification) => void,
   run: (api: ObserverClient) => Promise<T>,
   notifications?: Record<string, (params: unknown) => void>,
   owner?: { id: string; inquiry: Inquiry },
+  capabilityMeta?: Record<string, unknown>,
 ) {
   const { agent, command, args = [] } = bridge;
   if (!/^[a-zA-Z0-9_-]+$/.test(agent)) throw new Error('Invalid agent name');
@@ -37,6 +44,7 @@ async function connect<T>(
       {
         signal,
         onUpdate,
+        capabilityMeta,
         notifications,
         meta: owner ? {} : { 'gorynych/requests': false },
         registerRequests: owner ? (app) => interactive(app, owner.id, owner.inquiry) : undefined,
@@ -48,7 +56,7 @@ async function connect<T>(
   }
 }
 
-function offered(api: ObserverClient) {
+export function offered(api: ObserverClient) {
   const agents = api.init._meta?.['gorynych/agents'];
   if (
     !Array.isArray(agents) ||
@@ -71,6 +79,13 @@ export async function discoverAgents(bridge: Bridge, signal: AbortSignal) {
 
 export async function observe(bridge: Bridge, request: Request, signal: AbortSignal, emit: Emit) {
   if (request.kind === 'list') {
+    const list = (api: ObserverClient) =>
+      api.list(
+        request.cwd,
+        request.includeArchived && api.init.agentCapabilities?._meta?.['gorynych/archive'] === true
+          ? { 'gorynych/includeArchived': true }
+          : undefined,
+      );
     // Collect complete scopes before printing so failures never look like an empty or complete list.
     const catalog = await connect(
       bridge,
@@ -80,7 +95,7 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
         sharedRequests: api.init.agentCapabilities?._meta?.['gorynych/sharedRequests'] === 1,
         scopes: request.all ? offered(api) : new Set([bridge.agent]),
         service: api.init._meta?.['gorynych/serviceId'],
-        sessions: await api.list(request.cwd),
+        sessions: await list(api),
       }),
     );
     if (!catalog.scopes.has(bridge.agent)) throw new Error('Choose an advertised agent for --all');
@@ -94,7 +109,7 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
         async (api) => {
           if (catalog.service && api.init._meta?.['gorynych/serviceId'] !== catalog.service)
             throw new Error('Service changed during discovery');
-          return api.list(request.cwd);
+          return list(api);
         },
       );
       for (const session of sessions) rows.push({ agent, session });
@@ -161,7 +176,10 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
     signal,
     (notification) => {
       if (notification.sessionId !== sessionId) return;
-      const update = notification.update as { sessionUpdate?: string; _meta?: Record<string, unknown> };
+      const update = notification.update as {
+        sessionUpdate?: string;
+        _meta?: Record<string, unknown>;
+      };
       if (
         activityEnabled &&
         update.sessionUpdate === 'session_info_update' &&
@@ -177,7 +195,8 @@ export async function observe(bridge: Bridge, request: Request, signal: AbortSig
     },
     async (api) => {
       supported = api.init.agentCapabilities?._meta?.['gorynych/sessionState'] === 1;
-      const cwd = request.cwd ?? (await api.list()).find((item) => item.sessionId === sessionId)?.cwd;
+      const cwd =
+        request.cwd ?? (await api.list()).find((item) => item.sessionId === sessionId)?.cwd;
       if (!cwd)
         throw new Error('Session missing from this agent catalog. Check the agent and session ID.');
       const result = await api.load(sessionId, cwd);

@@ -13,13 +13,14 @@ try {
   execFileSync(process.execPath, [join(root, 'scripts/check-attribution.mjs'), '--check-output'], {
     stdio: 'inherit',
   });
-  for (const name of ['extension', 'editors', 'outbox', 'new-session', 'requests', 'sidebar', 'html'])
+  for (const name of ['extension', 'editors', 'outbox', 'new-session', 'requests', 'sidebar', 'library', 'html'])
     copy('apps/vscode/' + name + '.cjs');
   copy('apps/vscode/icon.svg', 'icon.svg');
   for (const file of ['index.html', 'assets', 'notices']) copy('dist/webview/' + file);
   for (const file of [
     'acp-client/index',
     'gorynych/observer',
+    'gorynych/catalog',
     'gorynych/prompt',
     'gorynych/scoped',
     'gorynych/config',

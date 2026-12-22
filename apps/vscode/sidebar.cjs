@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('node:path');
+const { organize, registerLibrary, isArchived } = require('./library.cjs');
 
 // A parent ID has no agent qualifier. Only resolve it when it is unambiguous.
 function buildTree(rows) {
@@ -72,10 +73,60 @@ function decoration(row, live, stale) {
   ];
 }
 
-function registerSidebar(vscode, context, list, open) {
+function registerSidebar(vscode, context, list, open, library) {
   const activity = new Map(),
     nodes = new Map(),
     stale = new Set();
+  function live(row) {
+    return (
+      activity.get(statusKey(row)) ??
+      (row.subscribed
+        ? {
+            state:
+              row.liveState ?? row.session._meta?.['gorynych/sessionState']?.state ?? 'unknown',
+          }
+        : undefined)
+    );
+  }
+  function invalidate(node) {
+    let root = node;
+    while (parents.get(root)) root = parents.get(root);
+    if (root.kind === 'archive') changed.fire(node);
+    else changed.fire(root);
+  }
+  function summarize(item, folder) {
+    if (folder.archived) return item;
+    let running = 0,
+      waiting = 0,
+      unread = 0;
+    const stack = [...folder.children];
+    while (stack.length) {
+      const child = stack.pop();
+      const status = live(child.row);
+      if (status?.state === 'requires_action') waiting++;
+      else if (status?.state === 'running') running++;
+      else if (status?.unread) unread++;
+      for (const nested of child.children) stack.push(nested);
+    }
+    const summary = [
+      waiting && waiting + ' waiting',
+      running && running + ' active',
+      unread && unread + ' unread',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    if (summary) {
+      item.description = summary;
+      item.tooltip = [item.tooltip || item.label, summary].join('\n');
+      item.iconPath = new vscode.ThemeIcon(
+        item.iconPath.id,
+        new vscode.ThemeColor(
+          waiting ? 'list.warningForeground' : running ? 'charts.blue' : 'charts.green',
+        ),
+      );
+    }
+    return item;
+  }
   function updateStatus(row, next) {
     if (disposed) return;
     const key = statusKey(row);
@@ -85,7 +136,7 @@ function registerSidebar(vscode, context, list, open) {
       stale.add(key);
     }
     const node = nodes.get(key);
-    if (node) changed.fire(node);
+    if (node) invalidate(node);
   }
   const changed = new vscode.EventEmitter();
   const parents = new WeakMap();
@@ -108,16 +159,35 @@ function registerSidebar(vscode, context, list, open) {
     getChildren: (element) => (element ? element.children : roots),
     getParent: (node) => parents.get(node),
     getTreeItem(element) {
+      if (element.kind === 'group' || element.kind === 'archive') {
+        const archive = element.kind === 'archive';
+        const item = new vscode.TreeItem(
+          archive ? 'Archive' : element.group.name,
+          element.children.length
+            ? vscode.TreeItemCollapsibleState.Collapsed
+            : vscode.TreeItemCollapsibleState.None,
+        );
+        item.id = archive ? 'archive' : JSON.stringify(['group', element.group.instanceId]);
+        item.iconPath = new vscode.ThemeIcon(archive ? 'archive' : 'folder-library');
+        item.contextValue = archive ? 'archive' : 'serviceGroup';
+        item.description = String(element.count ?? element.children.length);
+        return archive ? item : summarize(item, element);
+      }
       if (element.kind === 'project') {
         const label = element.cwd
           ? path.win32.basename(element.cwd.replace(/\/$/, '')) || element.cwd
           : 'Other sessions';
-        const item = new vscode.TreeItem(label, vscode.TreeItemCollapsibleState.Expanded);
-        item.id = JSON.stringify(['project', element.cwd]);
+        const item = new vscode.TreeItem(
+          label,
+          element.archived || catalog?.grouped
+            ? vscode.TreeItemCollapsibleState.Collapsed
+            : vscode.TreeItemCollapsibleState.Expanded,
+        );
+        item.id = JSON.stringify([element.archived ? 'archivedProject' : 'project', element.cwd]);
         item.description = element.cwd;
         item.tooltip = element.cwd || 'Sessions without a project';
         item.iconPath = new vscode.ThemeIcon('folder');
-        return item;
+        return summarize(item, element);
       }
       const { agent, session } = element.row;
       const item = new vscode.TreeItem(
@@ -128,9 +198,17 @@ function registerSidebar(vscode, context, list, open) {
       );
       item.id = JSON.stringify(['session', agent, session.sessionId]);
       item.contextValue = parents.get(element)?.kind === 'session' ? 'childSession' : 'session';
+      if (element.row.archive)
+        item.contextValue += isArchived(element.row) ? '.restore' : '.archive';
+      if (
+        element.row.groupable &&
+        !isArchived(element.row) &&
+        parents.get(element)?.kind !== 'session'
+      )
+        item.contextValue += '.move';
       item.description = agent;
       const key = statusKey(element.row);
-      const [icon, color, label] = decoration(element.row, activity.get(key), stale.has(key));
+      const [icon, color, label] = decoration(element.row, live(element.row), stale.has(key));
       item.accessibilityInformation = { label: [item.label, agent, label].join(', ') };
       item.tooltip = [
         session.title || session.sessionId,
@@ -161,33 +239,81 @@ function registerSidebar(vscode, context, list, open) {
       if (pending === task) pending = undefined;
     });
   }
-  async function load() {
-    controller?.abort();
-    const current = ++generation;
-    controller = new AbortController();
-    if (!roots.length) view.message = 'Loading sessions…';
-    try {
-      const rows = await list(controller.signal);
-      if (disposed || current !== generation) return;
-      roots = buildTree(rows);
-      nodes.clear();
-      stale.clear();
-      const stack = [...roots];
-      while (stack.length) {
-        const node = stack.pop();
-        if (node.row) nodes.set(statusKey(node.row), node);
-        for (const child of node.children) {
-          parents.set(child, node);
-          stack.push(child);
-        }
+  let catalog,
+    retry,
+    attempts = 0;
+  function replace(next) {
+    attempts = 0;
+    catalog = next;
+    if (library)
+      void vscode.commands.executeCommand('setContext', 'gorynychUi.hasGroups', !!next.grouped);
+    roots = organize(next.rows, next.groups, buildTree);
+    nodes.clear();
+    stale.clear();
+    const stack = [...roots];
+    while (stack.length) {
+      const node = stack.pop();
+      if (node.row) nodes.set(statusKey(node.row), node);
+      for (const child of node.children) {
+        parents.set(child, node);
+        stack.push(child);
       }
-      view.message = roots.length ? undefined : 'No sessions found.';
-      changed.fire();
-    } catch (error) {
-      if (disposed || current !== generation || controller.signal.aborted) return;
-      view.message = `Could not load sessions: ${error instanceof Error ? error.message : String(error)}. Refresh to retry.`;
-      changed.fire();
     }
+    view.message = roots.length ? undefined : 'No sessions found.';
+    changed.fire();
+  }
+  function stop() {
+    ++generation;
+    clearTimeout(retry);
+    controller?.abort();
+    pending = undefined;
+    catalog = undefined;
+    for (const node of nodes.values()) if (node.row.subscribed) node.row.subscribed = false;
+  }
+  async function load() {
+    stop();
+    const current = generation;
+    controller = new AbortController();
+    const { signal } = controller;
+    if (!roots.length) view.message = 'Loading sessions…';
+    function failed(error) {
+      if (disposed || current !== generation || signal.aborted) return;
+      stop();
+      view.message =
+        'Could not load sessions: ' + String(error?.message || error) + '. Refresh to retry.';
+      changed.fire();
+      if (library && view.visible)
+        retry = setTimeout(refresh, Math.min(30000, 1000 * 2 ** Math.min(5, attempts++)));
+    }
+    if (!library) {
+      try {
+        const rows = await list(signal);
+        if (!signal.aborted) replace({ rows, groups: [] });
+      } catch (error) {
+        failed(error);
+      }
+      return;
+    }
+    // Resolve navigation on the first complete catalog. The feed lives until hide/refresh.
+    await new Promise((resolve) => {
+      signal.addEventListener('abort', () => resolve(), { once: true });
+      const publish = (event) => {
+        if (signal.aborted || disposed) return;
+        if (event.type === 'catalog') {
+          replace(event);
+          resolve();
+        } else if (event.type === 'activity') {
+          const key = JSON.stringify([event.agent, event.id]);
+          const node = nodes.get(key);
+          if (node?.row.subscribed) {
+            if (node.row.liveState === event.state) return;
+            node.row.liveState = event.state;
+            if (!activity.has(key)) invalidate(node);
+          }
+        }
+      };
+      void library.watch(signal, publish).then(() => failed(Error('Catalog disconnected')), failed);
+    });
   }
   async function reveal(row) {
     if (!row || disposed) return;
@@ -214,6 +340,7 @@ function registerSidebar(vscode, context, list, open) {
     view,
     view.onDidChangeVisibility(({ visible }) => {
       if (visible && !pending) void refresh();
+      if (!visible && library) stop();
     }),
     vscode.commands.registerCommand('gorynychUi.refresh', refresh),
     vscode.commands.registerCommand('gorynychUi.openSession', (element) =>
@@ -229,12 +356,12 @@ function registerSidebar(vscode, context, list, open) {
     {
       dispose() {
         disposed = true;
-        ++generation;
-        controller?.abort();
+        stop();
       },
     },
   ];
   context.subscriptions.push(...subscriptions);
+  if (library) registerLibrary(vscode, context, library.change, () => catalog, valid, refresh);
   if (view.visible) void refresh();
   return { view, updateStatus, reveal };
 }

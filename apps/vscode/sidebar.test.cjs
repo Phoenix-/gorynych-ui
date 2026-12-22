@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { registerSidebar } = require('./sidebar.cjs');
 
-function setup(list, open = () => {}) {
+function setup(list, open = () => {}, library) {
   const commands = {},
     listeners = [];
   let provider;
@@ -53,6 +53,7 @@ function setup(list, open = () => {}) {
     },
     commands: {
       async executeCommand(name) {
+        if (name === 'setContext') return;
         assert.equal(name, 'gorynychUi.sessions.focus');
         if (view.delayVisibility) return;
         view.visible = true;
@@ -65,7 +66,7 @@ function setup(list, open = () => {}) {
     },
   };
   const context = { subscriptions: [] };
-  const { updateStatus, reveal } = registerSidebar(vscode, context, list, open);
+  const { updateStatus, reveal } = registerSidebar(vscode, context, list, open, library);
   return {
     view,
     commands,
@@ -73,6 +74,10 @@ function setup(list, open = () => {}) {
     reveal,
     context,
     provider,
+    hide() {
+      view.visible = false;
+      listeners.forEach((f) => f({ visible: false }));
+    },
     show() {
       view.visible = true;
       listeners.forEach((f) => f({ visible: true }));
@@ -275,4 +280,76 @@ test('focus can resolve before visibility without losing selection or loading tw
   resolve([target]);
   await pending;
   assert.equal(selected, target);
+});
+
+test('unopened session status stays live, nested children follow shared roots, archive remains separate', async (t) => {
+  const watchers = [];
+  const mutations = [];
+  const a = row('a', '1', 'Parent'),
+    b = row('b', '2', 'Child', '1'),
+    c = row('a', '3', 'Closed', '1'),
+    d = row('b', '4', 'Live', '3');
+  const group = { groupId: 'g', instanceId: 'i', name: 'Shared' };
+  const entries = [a, b, c, d].map((r) => ({
+    ...r,
+    subscribed: true,
+    archive: true,
+    groupable: true,
+  }));
+  entries[0].session._meta = { 'gorynych/attributes': { 'gorynych/group': { groupId: 'g' } } };
+  entries[2].session._meta['gorynych/archived'] = true;
+  const catalog = {
+    type: 'catalog',
+    groups: [group],
+    rows: entries,
+    service: 'svc',
+    agent: 'a',
+    grouped: true,
+  };
+  const api = setup(
+    () => assert.fail(),
+    () => {},
+    {
+      async watch(signal, emit) {
+        watchers.push({ signal, emit });
+        emit(structuredClone(catalog));
+        await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+      },
+      async change(...args) {
+        mutations.push(args);
+      },
+    },
+  );
+  t.after(() => api.context.subscriptions.forEach((s) => s.dispose()));
+  api.show();
+  await tick();
+  const { provider, commands } = api;
+  const [folder, project, archive] = provider.getChildren();
+  assert.equal(provider.getTreeItem(folder).label, 'Shared');
+  assert.equal(provider.getTreeItem(archive).collapsibleState, 1);
+  const [root] = folder.children;
+  const [child] = root.children;
+  assert.equal(provider.getTreeItem(root).contextValue, 'session.archive.move');
+  assert.equal(provider.getTreeItem(child).contextValue, 'childSession.archive');
+  const archived = archive.children[0].children[0];
+  assert.equal(provider.getTreeItem(archived).contextValue, 'session.restore');
+  assert.equal(project.children[0].row.session.sessionId, '4');
+  assert.notEqual(provider.getTreeItem(project).id, provider.getTreeItem(archive.children[0]).id);
+  const status = (state) => watchers[0].emit({ type: 'activity', agent: 'b', id: '2', state });
+  status('running');
+  assert.equal(provider.getTreeItem(folder).description, '1 active');
+  assert.equal(provider.getTreeItem(child).iconPath.id, 'loading~spin');
+  api.updateStatus(b, { state: 'idle' });
+  status('requires_action');
+  assert.equal(provider.getTreeItem(child).iconPath.id, 'circle-outline');
+  api.updateStatus(b, undefined);
+  assert.equal(provider.getTreeItem(child).iconPath.id, 'bell');
+  assert.equal(provider.getTreeItem(folder).description, '1 waiting');
+  await commands['gorynychUi.restore'](archived);
+  assert.deepEqual(mutations, [['a', 'svc', { kind: 'archive', sessionId: '3', archived: false }]]);
+  assert.ok(watchers[0].signal.aborted);
+  await commands['gorynychUi.restore'](archived);
+  assert.equal(mutations.length, 1);
+  api.hide();
+  assert.ok(watchers[1].signal.aborted);
 });
