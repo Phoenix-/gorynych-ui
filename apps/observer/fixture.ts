@@ -53,7 +53,11 @@ for await (const line of createInterface({ input: process.stdin })) {
       assert.equal(request.params.cwd, cwd);
       assert.equal(request.params.sessionId, id);
       assert.deepEqual(request.params.mcpServers, []);
-      send(text('history'), text('ignore', 'other-session'), reply({}), text('live'), text('live'));
+      if (agent === 'recovered') {
+        send(text('history'), text('live'), text('live'), reply({}), text('after'));
+      } else {
+        send(text('history'), text('ignore', 'other-session'), reply({}), text('live'), text('live'));
+      }
       if (agent === 'disconnect') process.stdout.end(() => process.exit(0));
       break;
     default:

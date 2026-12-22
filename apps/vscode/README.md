@@ -1,4 +1,14 @@
-# Gorynych for VS Code (development)
+# Gorynych for VS Code
+
+## Local installation
+
+Run `npm run bootstrap` then `npm run package:vsix` from the repository root.
+Install the resulting file from `dist` with **Extensions: Install from VSIX**.
+The local package includes the observer, its pinned runtime dependencies,
+the built webview and notices. No checkout or development flag is required
+at runtime. Uninstall **Gorynych UI (Preview)** to remove the extension.
+
+## Extension development
 
 Use VS Code 1.100 or newer. From the repository root run `npm run bootstrap`
 once, then `npm run build` after source changes. The extension loads the
@@ -26,10 +36,24 @@ changes. Both settings are application-scoped. No workspace executable is requir
 
 Each editor uses an [observer](../observer/README.md) with interactive requests
 disabled. Opening a session may start its host. The extension never sends a
-prompt or a cancel. The stdio bridge owns service reconnection. If the bridge
-exits, the tab retains the last transcript with a warning. Close and reopen for
-a fresh replay. Simultaneous use with an interactive Zed client is still under
-test. Do not rely on this preview for approval routing or durable tab restore.
+prompt or a cancel. Approval and question routing alongside Zed remain under test.
+
+## Reconnect and restoration
+
+Use **Gorynych: Follow Session** to search the current catalog by title,
+ID, agent or path. The webview persists only the agent and session ID with
+VS Code. On tab restoration the extension resolves them against a fresh
+catalog, obtains the current working directory, then loads the transcript.
+Unavailable sessions are reported and closed. VS Code decides which tabs
+to restore according to its own window settings.
+
+The stdio bridge owns its resumable link. After an established bridge exits,
+the editor keeps the visible history and tries a new bridge after 1, 2 and
+4 seconds. The retry budget is per tab and resets on manual reconnect.
+**Gorynych: Reconnect Active Session** detaches just that tab's observer and
+starts a fresh replay. Both paths replace the old snapshot on success.
+The extension does not cancel the agent's turn. A full replay can only
+restore the history the service still retains.
 
 ## Offline QA
 

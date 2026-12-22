@@ -13,7 +13,8 @@
     "verify": "npm run build && node scripts/check-attribution.mjs --check-output && npm test",
     "observer": "node apps/observer/main.ts",
     "typecheck": "tsc -p tsconfig.json && tsc --strict --skipLibCheck --noEmit --module ESNext --target ES2023 --moduleResolution bundler --allowImportingTsExtensions packages/ui/project.test.ts apps/playground/smoke.ts",
-    "test:observer": "node --test \"packages/*/*.test.ts\" \"apps/observer/*.test.ts\" \"packages/ui/*.test.ts\""
+    "test:observer": "node --test \"packages/*/*.test.ts\" \"apps/observer/*.test.ts\" \"packages/ui/*.test.ts\"",
+    "package:vsix": "npm run build && node scripts/package-vsix.mjs"
   },
   "type": "module",
   "dependencies": {

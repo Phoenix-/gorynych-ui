@@ -25,7 +25,7 @@ fixture dependencies separately. The root package includes the ACP client and Ty
 
 - Run `npm run playground` and open the local address it prints.
 - Follow the [VS Code development instructions](apps/vscode/README.md) to open the
-  session tree or try the offline demo. There is no published VSIX yet.
+  session tree or try the offline demo. Build a local VSIX with `npm run package:vsix`.
 
 ## Follow development
 

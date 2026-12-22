@@ -73,12 +73,14 @@ Each editor holds one observer and session store. Replay and live updates use
 the same fold. A ready or newly visible panel receives a replacement snapshot
 including the latest tool occurrences. The host batches subsequent notifications
 in order and updates hidden sessions in memory. Disposal detaches that observer.
-The bridge owns service reconnect. Terminal failure is visible until the user
-reopens the session.
+The bridge owns service reconnect. If the bridge itself exits after a successful load,
+the editor retries with bounded backoff and replaces the entire state from
+a fresh replay. VS Code tab restoration resolves the saved agent and session
+ID through the current catalog. No transcript is saved in webview state.
 
 The browser playground and VS Code use the same Acpira Thread in `dist/webview`.
 The presentation adapter maps structured tools, thoughts and Markdown. Diffs
 retain common edges and show the middle as a replacement. Multiple disjoint
 changes may overcount changed lines. Non-text attachments fall back to text.
 The [verification plan](observer-verification.md) covers outstanding two-client
-acceptance. Packaging still requires bundling the client, assets and notices.
+acceptance. The local VSIX stages the client, webview, runtime dependencies and notices.
