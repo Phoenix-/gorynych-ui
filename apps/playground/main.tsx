@@ -179,19 +179,19 @@ if (!document.querySelector('meta[name="gorynych-session"]')) {
                   </button>
                 )}
                 {queued && <span>Queued for idle while focused · editing cancels</span>}
-                {notice && (
-                  <span role="alert">
-                    {notice}{' '}
-                    <button
-                      onClick={() => {
-                        notice = '';
-                        render();
-                      }}
-                    >
-                      Dismiss
-                    </button>
-                  </span>
-                )}
+              </div>
+            )}
+            {notice && (
+              <div className="turn-controls" role="alert">
+                {notice}{' '}
+                <button
+                  onClick={() => {
+                    notice = '';
+                    render();
+                  }}
+                >
+                  Dismiss
+                </button>
               </div>
             )}
             {recovery && (
