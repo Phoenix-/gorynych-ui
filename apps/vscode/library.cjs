@@ -41,7 +41,7 @@ function organize(rows, groups, buildTree) {
   return roots;
 }
 
-function registerLibrary(vscode, context, change, getCatalog, valid, refresh) {
+function registerLibrary(vscode, context, change, getCatalog, valid, afterChange) {
   const { window, commands } = vscode;
   const askName = (value) =>
     window.showInputBox({
@@ -59,8 +59,9 @@ function registerLibrary(vscode, context, change, getCatalog, valid, refresh) {
           if (!action) return;
           if (getCatalog()?.service !== catalog.service)
             throw Error('Service changed. Refresh sessions.');
-          await change(node?.row?.agent ?? catalog.agent, catalog.service, action);
-          await refresh();
+          const agent = node?.row?.agent ?? catalog.agent;
+          await change(agent, catalog.service, action);
+          await afterChange(agent, catalog.service, action);
         } catch (error) {
           void window.showErrorMessage(
             'Gorynych: ' +
