@@ -112,6 +112,9 @@ The visible tree owns a passive scoped ACP connection per advertised adapter. It
 before listing, reconciles activity by epoch and revision, and coalesces catalog invalidations.
 Service groups require the service-wide capability on both sides. Archive inclusion is explicit
 on every page. Catalog and group edits use the same service identity and never load a session.
+After archive or restore succeeds, the sidebar moves the session locally and schedules
+a background read on the existing connections. A read already in progress cannot
+overwrite the confirmed edit.
 Active and archived trees resolve parents independently. Open editors take precedence for
 their own live status and local unread hints.
 

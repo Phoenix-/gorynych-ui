@@ -262,6 +262,15 @@ function registerSidebar(vscode, context, list, open, library) {
     view.message = roots.length ? undefined : 'No sessions found.';
     changed.fire();
   }
+  function afterChange(agent, service, action) {
+    if (action.kind !== 'archive') return refresh();
+    if (catalog?.service !== service) return;
+    catalog.reconcile();
+    const row = nodes.get(JSON.stringify([agent, action.sessionId]))?.row;
+    if (!row || isArchived(row) === action.archived) return;
+    row.session._meta = { ...row.session._meta, 'gorynych/archived': action.archived };
+    replace(catalog);
+  }
   function stop() {
     ++generation;
     clearTimeout(retry);
@@ -361,7 +370,7 @@ function registerSidebar(vscode, context, list, open, library) {
     },
   ];
   context.subscriptions.push(...subscriptions);
-  if (library) registerLibrary(vscode, context, library.change, () => catalog, valid, refresh);
+  if (library) registerLibrary(vscode, context, library.change, () => catalog, valid, afterChange);
   if (view.visible) void refresh();
   return { view, updateStatus, reveal };
 }

@@ -141,7 +141,14 @@ export async function watchLibrary(
       },
     };
   }
+  let superseded = false;
+  function reconcile() {
+    // A list started before the confirmed edit could undo it until the next pass.
+    if (busy) superseded = true;
+    invalidate();
+  }
   async function read() {
+    superseded = false;
     busy = true;
     dirty = false;
     clearTimeout(deadline);
@@ -170,6 +177,12 @@ export async function watchLibrary(
       }),
     );
     if (stop.aborted) return;
+    if (superseded) {
+      busy = false;
+      clearTimeout(deadline);
+      invalidate();
+      return;
+    }
     const rows = entries.flat();
     const seen = new Set<string>();
     for (const row of rows) {
@@ -189,7 +202,7 @@ export async function watchLibrary(
     ready = true;
     busy = false;
     clearTimeout(deadline);
-    emit({ type: 'catalog', rows, groups: catalog, grouped, service, agent: bridge.agent });
+    emit({ type: 'catalog', rows, groups: catalog, grouped, service, agent: bridge.agent, reconcile });
     if (dirty) invalidate();
   }
   async function attach(agent: string) {

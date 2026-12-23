@@ -21,6 +21,8 @@ function fake(mode = 'watch') {
      const state=(revision,state)=>({epoch:'e',revision,state});
      if(!p.cursor){
        pass++;
+       if(mode==='race'&&agent==='a'&&pass===2)
+         send({method:'_gorynych/session_state',params:{sessionId:'s',...state(4,'running')}});
        if(agent==='a'&&pass===1)send({method:'_gorynych/session_state',params:{sessionId:'s',...state(2,'running')}});
        result={sessions:[],nextCursor:'two'};
      }else{
@@ -64,6 +66,22 @@ test('passive catalog merges notifications during pagination, refreshes both sco
   assert.deepEqual(states(first), { a: 'running', b: 'idle' });
   assert.deepEqual(states(second), { a: 'requires_action', b: 'idle' });
   assert.ok(second.rows.every((r: any) => r.session.title === 'pass2'));
+});
+test('confirmed edits supersede an in-flight catalog and schedule a fresh read', async () => {
+  const cancel = new AbortController();
+  const titles: string[] = [];
+  let reconcile: () => void;
+  const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(10000)]);
+  await assert.rejects(
+    watchLibrary(fake('race'), signal, (event) => {
+      if (event.type === 'catalog') {
+        reconcile = event.reconcile as () => void;
+        titles.push((event.rows as any[])[0].session.title);
+        if (titles.length === 2) cancel.abort();
+      } else if (event.type === 'activity' && event.state === 'running') reconcile();
+    }),
+  );
+  assert.deepEqual(titles, ['pass1', 'pass3']);
 });
 test('archive, restore and shared group mutations use scoped methods with minimal patches', async () => {
   const group = { groupId: 'g', name: 'Group', instanceId: 'first' };

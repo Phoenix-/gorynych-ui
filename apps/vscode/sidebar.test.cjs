@@ -298,6 +298,7 @@ test('unopened session status stays live, nested children follow shared roots, a
   }));
   entries[0].session._meta = { 'gorynych/attributes': { 'gorynych/group': { groupId: 'g' } } };
   entries[2].session._meta['gorynych/archived'] = true;
+  let reconciliations = 0;
   const catalog = {
     type: 'catalog',
     groups: [group],
@@ -312,7 +313,7 @@ test('unopened session status stays live, nested children follow shared roots, a
     {
       async watch(signal, emit) {
         watchers.push({ signal, emit });
-        emit(structuredClone(catalog));
+        emit({ ...structuredClone(catalog), reconcile: () => reconciliations++ });
         await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
       },
       async change(...args) {
@@ -347,9 +348,18 @@ test('unopened session status stays live, nested children follow shared roots, a
   assert.equal(provider.getTreeItem(folder).description, '1 waiting');
   await commands['gorynychUi.restore'](archived);
   assert.deepEqual(mutations, [['a', 'svc', { kind: 'archive', sessionId: '3', archived: false }]]);
-  assert.ok(watchers[0].signal.aborted);
+  assert.equal(provider.getChildren().some((n) => n.kind === 'archive'), false);
   await commands['gorynychUi.restore'](archived);
   assert.equal(mutations.length, 1);
+  const parent = provider.getChildren()[0].children[0];
+  const restored = parent.children.find((n) => n.row.session.sessionId === '3');
+  assert.equal(restored.children[0].row.session.sessionId, '4');
+  await commands['gorynychUi.archive'](restored);
+  assert.equal(provider.getChildren().at(-1).count, 1);
+  assert.equal(reconciliations, 2);
+  assert.equal(watchers.length, 1);
+  assert.equal(watchers[0].signal.aborted, false);
+  assert.equal(provider.getTreeItem(provider.getChildren()[0]).description, '1 waiting');
   api.hide();
-  assert.ok(watchers[1].signal.aborted);
+  assert.ok(watchers[0].signal.aborted);
 });
