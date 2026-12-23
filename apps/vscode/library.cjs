@@ -74,20 +74,7 @@ function registerLibrary(vscode, context, change, getCatalog, valid, refresh) {
   for (const archived of [true, false]) {
     command(archived ? 'archive' : 'restore', async (node) => {
       if (!valid(node) || !node.row.archive || isArchived(node.row) === archived) return;
-      const { sessionId, title } = node.row.session;
-      if (archived) {
-        const choice = await window.showWarningMessage(
-          'Archive “' + (title || sessionId) + '”?',
-          {
-            modal: true,
-            detail:
-              'Only this session moves to the shared archive. Running work continues. Child reports to this parent wait until you restore it.',
-          },
-          'Archive',
-        );
-        if (choice !== 'Archive') return;
-      }
-      return { kind: 'archive', sessionId, archived };
+      return { kind: 'archive', sessionId: node.row.session.sessionId, archived };
     });
   }
   command('moveToGroup', async (node, catalog) => {
