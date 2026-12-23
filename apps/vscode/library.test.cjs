@@ -33,15 +33,15 @@ function setup() {
   );
   return { edits, group, window, commands, node };
 }
-test('only explicit confirmation archives the selected row and no descendants', async () => {
+test('archive and restore act on the selected session without confirmation', async () => {
   const { window, commands, edits, node } = setup();
-  window.showWarningMessage = async () => undefined;
+  window.showWarningMessage = assert.fail;
   await commands['gorynychUi.archive'](node);
-  assert.deepEqual(edits, []);
-  window.showWarningMessage = async () => 'Archive';
-  await commands['gorynychUi.archive'](node);
+  node.row.session._meta = { 'gorynych/archived': true };
+  await commands['gorynychUi.restore'](node);
   assert.deepEqual(edits, [
     ['review', 'service', { kind: 'archive', sessionId: 's', archived: true }],
+    ['review', 'service', { kind: 'archive', sessionId: 's', archived: false }],
   ]);
 });
 test('move and ungroup target the selected adapter while group management targets the catalog', async () => {

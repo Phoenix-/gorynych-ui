@@ -49,7 +49,7 @@ never hides an active child. Opening an archived session leaves it archived.
 
 - Right-click a root session to move it to an existing or new shared group, or return it to its project.
 - Use the Sessions menu to create an empty group. Right-click a group to rename it.
-- Right-click a session to archive or restore just that session. Archiving asks for confirmation because reports to an archived parent wait for restoration. Running work continues.
+- Right-click a session and choose **Archive Session** or **Restore Session**. The change applies immediately to the selected session only.
 
 Changes use the service catalog shared with other clients. Creating a group and assigning
 the session are separate writes. A failed assignment can leave an empty group.
