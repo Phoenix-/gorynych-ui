@@ -4,6 +4,7 @@
   "version": "0.4.2",
   "publisher": "gorynych-ui-local",
   "private": true,
+  "icon": "icon.png",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -14,6 +15,7 @@
   ],
   "contributes": {
     "commands": [
+      { "command": "gorynychUi.about", "title": "Gorynych: About" },
       {
         "command": "gorynychUi.drafts",
         "title": "Gorynych: Open Saved Draft"

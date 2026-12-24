@@ -23,7 +23,7 @@ function run(t, mode, flag, hasBuild = true) {
   const panels = [];
   const errors = [];
   const subscriptions = [];
-  let command;
+  let command, about;
   let commandId, serializer;
   const warnings = [];
   const fake = {
@@ -67,6 +67,7 @@ function run(t, mode, flag, hasBuild = true) {
     },
     commands: {
       registerCommand(id, callback) {
+        if (id === 'gorynychUi.about') about = callback;
         commandId = id;
         command = callback;
         return { dispose() {} };
@@ -86,12 +87,12 @@ function run(t, mode, flag, hasBuild = true) {
     };
     delete require.cache[require.resolve('./extension.cjs')];
     require('./extension.cjs').activate({
-      extension: { packageJSON: { main: './extension.cjs' } },
+      extension: { packageJSON: { version: '1.2.3', main: './extension.cjs' } },
       extensionPath,
       extensionMode: mode,
       subscriptions,
     });
-    return { panels, errors, subscriptions, command, commandId, dist, serializer, warnings };
+    return { panels, errors, subscriptions, about, command, commandId, dist, serializer, warnings };
   } finally {
     Module._load = originalLoad;
     if (originalDemo !== undefined) process.env.GORYNYCH_UI_DEMO = originalDemo;
@@ -139,7 +140,7 @@ test('a missing build disposes failed panels and reports actionable errors', (t)
   assert.ok(panels.every((panel) => panel.disposed));
   assert.equal(errors.length, 2);
   assert.match(errors[0], /could not load its webview build/);
-  assert.equal(subscriptions.length, 7);
+  assert.equal(subscriptions.length, 8);
 });
 test('restoring a panel with invalid identity never attempts a connection', async (t) => {
   const { serializer, warnings, panels } = run(t, 1, undefined);
@@ -227,3 +228,13 @@ for (const offline of [false, true])
     assert.equal(messages.at(-1).failure, undefined);
     assert.equal(messages.at(-1).state, null);
   });
+
+test('About shows the installed version and both local logos without scripts', (t) => {
+  const { panels, about } = run(t, 1, undefined, false);
+  about();
+  assert.equal(panels.length, 1);
+  assert.equal(panels[0].options.enableScripts, false);
+  assert.deepEqual(panels[0].options.localResourceRoots, []);
+  assert.match(panels[0].webview.html, /v1\.2\.3/);
+  assert.equal(panels[0].webview.html.match(/data:image\/svg\+xml;base64,/g).length, 2);
+});

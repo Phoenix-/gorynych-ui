@@ -157,6 +157,23 @@ function activate(context) {
     }));
   }
   context.subscriptions.push(
+    vscode.commands.registerCommand('gorynychUi.about', () => {
+      const logo = (theme) => fs.readFileSync(path.join(__dirname, 'logo-on-' + theme + '.svg'), 'base64');
+      const panel = vscode.window.createWebviewPanel('gorynychUi.about', 'About Gorynych', vscode.ViewColumn.Active,
+        { enableScripts: false, localResourceRoots: [] });
+      panel.webview.html = `<!doctype html><html lang="en"><head>
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+        <style>
+          body { display: grid; min-height: 100vh; place-content: center; text-align: center; }
+          img { width: min(460px, 80vw); margin-bottom: 16px; }
+          .dark, .vscode-dark .light, .vscode-high-contrast .light { display: none; }
+          .vscode-dark .dark, .vscode-high-contrast .dark { display: inline; }
+        </style></head><body><main>
+          <img class="light" alt="Gorynych" src="data:image/svg+xml;base64,${logo('light')}">
+          <img class="dark" alt="Gorynych" src="data:image/svg+xml;base64,${logo('dark')}">
+          <p>Gorynych UI &middot; v${context.extension.packageJSON.version}</p>
+        </main></body></html>`;
+    }),
     vscode.commands.registerCommand('gorynychUi.drafts', async () => {
       const choices = [];
       for (const key of context.workspaceState.keys()) {

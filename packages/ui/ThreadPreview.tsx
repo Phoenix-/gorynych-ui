@@ -49,7 +49,11 @@ export function ThreadPreview({
           </span>
         </header>
         {agent && !turns.length ? (
-          <div style={{ padding: 24, opacity: 0.75, flex: 1 }}>
+          <div style={{ padding: 24, flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'safe center', gap: 16 }}>
+            {loaded && !failure && (
+              <img src={new URL('../../apps/vscode/mark.svg', import.meta.url).href}
+                alt="Gorynych" style={{ width: 'min(144px, 40%, 24vh)' }} />
+            )}
             {failure
               ? 'To retry now, run Gorynych: Reconnect Active Session.'
               : loaded

@@ -15,7 +15,8 @@ try {
   });
   for (const name of ['extension', 'editors', 'outbox', 'new-session', 'requests', 'sidebar', 'library', 'html'])
     copy('apps/vscode/' + name + '.cjs');
-  copy('apps/vscode/icon.svg', 'icon.svg');
+  for (const asset of ['icon.svg', 'icon.png']) copy('apps/vscode/' + asset, asset);
+  for (const theme of ['light', 'dark']) copy(`apps/vscode/logo-on-${theme}.svg`);
   for (const file of ['index.html', 'assets', 'notices']) copy('dist/webview/' + file);
   for (const file of [
     'acp-client/index',
